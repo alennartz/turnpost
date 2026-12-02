@@ -1,0 +1,16 @@
+[Unit]
+Description=Shared llama.cpp embedding service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+EnvironmentFile=-%E/llama-embeddings/service.env
+ExecStart=%h/.local/share/llama-embeddings/start
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
