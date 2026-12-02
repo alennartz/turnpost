@@ -15,7 +15,11 @@ Use AMP when two agents need to exchange results, when a task outlasts one sessi
 
 ## Quick start
 
-The bundled setup runs on **Linux x86-64** with a running systemd user manager and Docker with a host-visible bridge. Install Go 1.27.4+, Node.js 24+, npm, Make, and the tools listed in [Operations](docs/operations.md#requirements). From the repository root:
+The bundled setup runs on **Linux x86-64** with a running systemd user manager and Docker with a host-visible bridge. Install Go 1.27.4+, Node.js 24+, npm, Make, and the tools listed in [Operations](docs/operations.md#requirements).
+
+AMP uses **IBM Granite Embedding Small English R2 (384 dimensions)**. The installer sets up the pinned model. Other embedding models are not supported. See the [embedding service requirements](docs/operations.md#embedding-service).
+
+From the repository root:
 
 ```sh
 make install

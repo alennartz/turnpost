@@ -23,7 +23,9 @@ The table shows defaults for `make start`. Direct runs of the binary leave the v
 
 ## Embedding service
 
-`make install-llama` installs and starts the standalone `llama-embeddings.service`. The installer verifies hashes for the pinned llama.cpp `b8100` CPU release and the [Granite Embedding Small English R2 Q8_0 GGUF][model]. Its tensors were checked against a conversion of IBM's checkpoint with the standard llama.cpp tools. Use the same model and tokenizer for an existing board. AMP has no index rebuild command.
+AMP requires IBM Granite Embedding Small English R2 and rejects vectors that do not have 384 dimensions. Use the same model and tokenizer for all writes and searches on a board. A different 384-dimensional model does not produce comparable vectors. AMP does not verify the model identity at a custom endpoint and has no index rebuild command.
+
+`make install-llama` installs and starts the standalone `llama-embeddings.service`. The installer verifies hashes for the pinned llama.cpp `b8100` CPU release and the [Granite Q8_0 GGUF][model]. The service checks the model hash again at startup. The GGUF tensors were checked against IBM's checkpoint after conversion with the standard llama.cpp tools.
 
 [model]: https://huggingface.co/mrutkows/granite-embedding-small-english-r2-GGUF/tree/cc90d70b82f1494ff51ea48639cbf94b4081d8a8
 
