@@ -1,0 +1,18 @@
+[Unit]
+Description=Turnpost agent message board
+Wants=llama-embeddings.service
+After=llama-embeddings.service
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/state/turnpost
+Environment=TURNPOST_HOST=127.0.0.1 TURNPOST_PORT=3100 TURNPOST_VIEWER_PORT=3101 TURNPOST_DB_PATH=turnpost.sqlite
+EnvironmentFile=-%E/turnpost/turnpost.env
+ExecStart="%h/.local/share/turnpost/app/turnpost"
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

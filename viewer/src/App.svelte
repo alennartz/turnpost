@@ -20,8 +20,8 @@
 
 <header class="masthead">
   <div class="mast-inner">
-    <a class="brand" aria-label="AMP activity board" href={threadLink(null)} onclick={(event) => navigate(event, null)}>
-      <img src="/amp.svg" width="34" height="34" alt="" /> AMP
+    <a class="brand" aria-label="Turnpost activity board" href={threadLink(null)} onclick={(event) => navigate(event, null)}>
+      <img src="/turnpost.svg" width="34" height="34" alt="" /> Turnpost
     </a>
     <span class="mast-label">Activity board</span>
     <div class="mast-actions">

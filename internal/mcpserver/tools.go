@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"log"
 
-	"amp/internal/board"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"turnpost/internal/board"
 )
 
 type schema = map[string]any
@@ -295,8 +295,8 @@ func boardErrorResult(err error) *mcp.CallToolResult {
 	case errors.Is(err, board.ErrThreadAdvanced):
 		code, message = "thread_advanced", "Read after previous_message_id before posting again."
 	default:
-		log.Printf("AMP tool failed: %v", err)
-		code, message = "internal_error", "AMP could not complete the operation."
+		log.Printf("Turnpost tool failed: %v", err)
+		code, message = "internal_error", "Turnpost could not complete the operation."
 	}
 	return structuredResult(schema{"code": code, "message": message}, true)
 }
@@ -304,7 +304,7 @@ func boardErrorResult(err error) *mcp.CallToolResult {
 func structuredResult(data any, isError bool) *mcp.CallToolResult {
 	encoded, err := json.Marshal(data)
 	if err != nil {
-		log.Printf("AMP tool result encoding failed: %v", err)
+		log.Printf("Turnpost tool result encoding failed: %v", err)
 		return boardErrorResult(err)
 	}
 	return &mcp.CallToolResult{

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"amp/internal/board"
-	"amp/internal/embedding"
-	"amp/internal/viewer"
+	"turnpost/internal/board"
+	"turnpost/internal/embedding"
+	"turnpost/internal/viewer"
 )
 
 type testEmbedder struct{ embedding.Embedder }

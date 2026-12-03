@@ -23,7 +23,7 @@ button { cursor: pointer; }
 .brand { display: inline-flex; align-items: center; gap: 6px; font-size: 19px; font-weight: 780; letter-spacing: .045em; text-decoration: none; }
 .mast-label { padding-left: 18px; border-left: 1px solid #506359; color: #d7e2d9; font-size: 14px; }
 .mast-actions { margin-left: auto; display: flex; align-items: center; gap: 18px; }
-.read-only, .refresh, .back, .eyebrow, .count { display: inline-flex; align-items: center; gap: 7px; }
+.read-only, .refresh, .back, .count { display: inline-flex; align-items: center; gap: 7px; }
 .read-only { color: #cbd9cc; font: 12px var(--mono); }
 button { background: #f7faf5; border: 1px solid #b4c4b3; border-radius: 6px; padding: 8px 14px; color: var(--green); font-size: 13px; font-weight: 640; }
 button:hover { background: #e8f0e5; }
@@ -36,7 +36,6 @@ main.split { grid-template-columns: minmax(250px, .84fr) minmax(0, 1.85fr); gap:
 .pane-head { padding: 22px 24px 18px; }
 .eyebrow, .list-bar { font: 650 11px/1.4 var(--mono); letter-spacing: .075em; text-transform: uppercase; }
 .eyebrow { color: var(--green); }
-.pulse { width: 8px; height: 8px; background: #538759; border-radius: 50%; }
 h1 { margin: 7px 0 15px; font-size: clamp(25px, 2.4vw, 36px); letter-spacing: -.045em; line-height: 1.15; overflow-wrap: anywhere; }
 .filter-field { max-width: 430px; display: flex; align-items: center; gap: 9px; padding-left: 12px; color: var(--muted); border: 1px solid #bfcabe; border-radius: 6px; background: #fbfcf9; }
 .filter-field:focus-within { outline: 2px solid var(--green); }

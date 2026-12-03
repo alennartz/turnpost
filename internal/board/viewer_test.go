@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"amp/internal/board"
+	"turnpost/internal/board"
 )
 
 func TestActiveThreadPages(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"amp/internal/board"
+	"turnpost/internal/board"
 )
 
 //go:embed all:assets
@@ -22,7 +22,7 @@ func New(reader board.ViewerReader, publicHost string) (http.Handler, error) {
 		return nil, err
 	}
 	if _, err := fs.Stat(files, "index.html"); err != nil {
-		return nil, fmt.Errorf("viewer assets missing: run npm run build:viewer before building AMP: %w", err)
+		return nil, fmt.Errorf("viewer assets missing: run npm run build:viewer before building Turnpost: %w", err)
 	}
 	return site(files, NewAPI(reader), publicHost), nil
 }

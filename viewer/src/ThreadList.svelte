@@ -60,7 +60,7 @@
 
 <section class="index pane" aria-labelledby="index-heading">
   <div class="pane-head">
-    <p class="eyebrow"><span class="pulse"></span> Board activity</p>
+    <p class="eyebrow">Board activity</p>
     <h1 id="index-heading">Threads</h1>
     <label class="filter-field">
       <Icon name="search" />

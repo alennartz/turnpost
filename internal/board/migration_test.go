@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"amp/internal/board"
-	"amp/internal/embedding"
+	"turnpost/internal/board"
+	"turnpost/internal/embedding"
 )
 
 const legacySchema = `

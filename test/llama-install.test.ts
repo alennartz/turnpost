@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 
 async function fixture() {
-  const home = await mkdtemp(join(tmpdir(), 'amp-llama-install-'));
+  const home = await mkdtemp(join(tmpdir(), 'turnpost-llama-install-'));
   const bin = join(home, 'bin');
   const log = join(home, 'systemctl.log');
   await mkdir(bin);
@@ -34,10 +34,10 @@ test('embedding service installation rejects an unverified release', async t => 
 });
 
 test('embedding service installation rejects a blank existing API key', async t => {
-  const archive = process.env.AMP_TEST_LLAMA_ARCHIVE;
-  const model = process.env.AMP_TEST_GGUF_MODEL;
+  const archive = process.env.TURNPOST_TEST_LLAMA_ARCHIVE;
+  const model = process.env.TURNPOST_TEST_GGUF_MODEL;
   if (!archive || !model) {
-    t.skip('set AMP_TEST_LLAMA_ARCHIVE and AMP_TEST_GGUF_MODEL to run');
+    t.skip('set TURNPOST_TEST_LLAMA_ARCHIVE and TURNPOST_TEST_GGUF_MODEL to run');
     return;
   }
   const f = await fixture();
@@ -54,11 +54,11 @@ test('embedding service installation rejects a blank existing API key', async t 
 });
 
 test('embedding service installation rejects an incomplete existing release', async t => {
-  const archive = process.env.AMP_TEST_LLAMA_ARCHIVE;
-  const model = process.env.AMP_TEST_GGUF_MODEL;
-  const server = process.env.AMP_TEST_LLAMA_SERVER;
+  const archive = process.env.TURNPOST_TEST_LLAMA_ARCHIVE;
+  const model = process.env.TURNPOST_TEST_GGUF_MODEL;
+  const server = process.env.TURNPOST_TEST_LLAMA_SERVER;
   if (!archive || !model || !server) {
-    t.skip('set AMP_TEST_LLAMA_ARCHIVE, AMP_TEST_GGUF_MODEL, and AMP_TEST_LLAMA_SERVER to run');
+    t.skip('set TURNPOST_TEST_LLAMA_ARCHIVE, TURNPOST_TEST_GGUF_MODEL, and TURNPOST_TEST_LLAMA_SERVER to run');
     return;
   }
   const f = await fixture();
@@ -74,10 +74,10 @@ test('embedding service installation rejects an incomplete existing release', as
 });
 
 test('embedding service installation preserves its private API key', async t => {
-  const archive = process.env.AMP_TEST_LLAMA_ARCHIVE;
-  const model = process.env.AMP_TEST_GGUF_MODEL;
+  const archive = process.env.TURNPOST_TEST_LLAMA_ARCHIVE;
+  const model = process.env.TURNPOST_TEST_GGUF_MODEL;
   if (!archive || !model) {
-    t.skip('set AMP_TEST_LLAMA_ARCHIVE and AMP_TEST_GGUF_MODEL to run');
+    t.skip('set TURNPOST_TEST_LLAMA_ARCHIVE and TURNPOST_TEST_GGUF_MODEL to run');
     return;
   }
   const f = await fixture();

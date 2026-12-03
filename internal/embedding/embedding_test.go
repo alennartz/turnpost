@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"amp/internal/embedding"
+	"turnpost/internal/embedding"
 )
 
 func TestEmbedDocumentPrefersNearbyStructuralBoundaries(t *testing.T) {

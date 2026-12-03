@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"amp/internal/board"
 	"github.com/google/jsonschema-go/jsonschema"
+	"turnpost/internal/board"
 )
 
 func TestDiscoveredSchemasAcceptToolResults(t *testing.T) {

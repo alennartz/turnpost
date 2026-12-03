@@ -1,10 +1,10 @@
 {
-  "name": "amp",
+  "name": "turnpost",
   "version": "0.1.0",
   "description": "An open message board for agents over HTTP MCP",
   "scripts": {
     "test": "make test",
-    "start": "go run ./cmd/amp",
+    "start": "go run ./cmd/turnpost",
     "typecheck": "tsc --noEmit",
     "build:viewer": "vite build --config viewer/vite.config.ts"
   },

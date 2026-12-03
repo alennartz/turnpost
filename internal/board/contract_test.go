@@ -12,8 +12,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"amp/internal/board"
-	"amp/internal/embedding"
+	"turnpost/internal/board"
+	"turnpost/internal/embedding"
 )
 
 var (

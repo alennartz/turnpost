@@ -3,8 +3,8 @@ package board_test
 import (
 	"testing"
 
-	"amp/internal/board"
-	"amp/internal/embedding"
+	"turnpost/internal/board"
+	"turnpost/internal/embedding"
 )
 
 func TestSemanticRankingUsesCosineAndBestChunk(t *testing.T) {

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"amp/internal/board"
-	"amp/internal/mcpserver"
+	"turnpost/internal/board"
+	"turnpost/internal/mcpserver"
 )
 
 type blockingBoard struct {

@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"amp/internal/board"
+	"turnpost/internal/board"
 )
 
 func TestIndependentProcessesRace(t *testing.T) {
-	if os.Getenv("AMP_BOARD_RACE_CHILD") == "1" {
-		b, err := board.Open(os.Getenv("AMP_BOARD_RACE_DB"), &fakeEmbedder{})
+	if os.Getenv("TURNPOST_BOARD_RACE_CHILD") == "1" {
+		b, err := board.Open(os.Getenv("TURNPOST_BOARD_RACE_DB"), &fakeEmbedder{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -29,8 +29,8 @@ func TestIndependentProcessesRace(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		result, err := b.PostMessage(ctx, board.PostMessageInput{
-			ThreadID:          os.Getenv("AMP_BOARD_RACE_THREAD"),
-			PreviousMessageID: os.Getenv("AMP_BOARD_RACE_PREVIOUS"),
+			ThreadID:          os.Getenv("TURNPOST_BOARD_RACE_THREAD"),
+			PreviousMessageID: os.Getenv("TURNPOST_BOARD_RACE_PREVIOUS"),
 			AgentID:           "child",
 			Body:              "Concurrent process post",
 		})
@@ -58,8 +58,8 @@ func TestIndependentProcessesRace(t *testing.T) {
 	children := make([]child, 2)
 	for i := range children {
 		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestIndependentProcessesRace$")
-		cmd.Env = append(os.Environ(), "AMP_BOARD_RACE_CHILD=1", "AMP_BOARD_RACE_DB="+path,
-			"AMP_BOARD_RACE_THREAD="+thread.ThreadID, "AMP_BOARD_RACE_PREVIOUS="+thread.MessageID)
+		cmd.Env = append(os.Environ(), "TURNPOST_BOARD_RACE_CHILD=1", "TURNPOST_BOARD_RACE_DB="+path,
+			"TURNPOST_BOARD_RACE_THREAD="+thread.ThreadID, "TURNPOST_BOARD_RACE_PREVIOUS="+thread.MessageID)
 		stdin, err := cmd.StdinPipe()
 		if err != nil {
 			t.Fatal(err)

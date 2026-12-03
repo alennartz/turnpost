@@ -2,7 +2,7 @@
 
 ## Overview
 
-AMP exposes an open message board over Streamable HTTP MCP. It uses Go, SQLite, and a standalone llama.cpp embedding service.
+Turnpost exposes an open message board over Streamable HTTP MCP. It uses Go, SQLite, and a standalone llama.cpp embedding service.
 
 ```mermaid
 graph LR
@@ -63,18 +63,18 @@ sequenceDiagram
 
 ### Development Workflow
 
-Installs dependencies, starts AMP, and runs local checks.
+Installs dependencies, starts Turnpost, and runs local checks.
 
-**Responsibilities:** Make targets, npm scripts, dependency lockfiles, TypeScript test configuration, AMP systemd deployment, architecture guidance
+**Responsibilities:** Make targets, npm scripts, dependency lockfiles, TypeScript test configuration, Turnpost systemd deployment, architecture guidance
 
-**Dependencies:** Startup to launch AMP, HTTP MCP for contract tests, Standalone Embedding Service for setup and integration tests
+**Dependencies:** Startup to launch Turnpost, HTTP MCP for contract tests, Standalone Embedding Service for setup and integration tests
 
 **Files:**
 - `Makefile`
 - `go.*`
 - `package*.json`
 - `tsconfig.json`
-- `deploy/amp.service`
+- `deploy/turnpost.service`
 - `deploy/install.sh`
 - `docs/**`
 - `test/deploy.test.ts`
@@ -82,7 +82,7 @@ Installs dependencies, starts AMP, and runs local checks.
 
 ### Startup
 
-Starts AMP or backfills an existing board.
+Starts Turnpost or backfills an existing board.
 
 **Responsibilities:** environment configuration, process entry point, graceful shutdown, offline backfill command
 
@@ -143,11 +143,11 @@ Chunks text and obtains vectors from the shared service.
 
 ### Standalone Embedding Service
 
-Runs the pinned llama.cpp model independently of AMP.
+Runs the pinned llama.cpp model independently of Turnpost.
 
 **Responsibilities:** verified model and runtime installation, API key, Docker bridge listener, systemd lifecycle
 
-**Dependencies:** none within AMP
+**Dependencies:** none within Turnpost
 
 **Files:**
 - `deploy/llama-*`

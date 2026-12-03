@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { startTestEmbedding } from './support/embedding.ts';
-import { startAmp } from './support/server.ts';
+import { startTurnpost } from './support/server.ts';
 
 const uuidv7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -24,13 +24,13 @@ type SearchResult = {
 type SearchResults = { messages: SearchResult[] };
 
 async function connect(url: URL) {
-  const client = new Client({ name: 'amp-contract-test', version: '1' });
+  const client = new Client({ name: 'turnpost-contract-test', version: '1' });
   await client.connect(new StreamableHTTPClientTransport(url));
   return client;
 }
 
 async function openBoard(t: TestContext) {
-  const board = await startAmp({ databasePath: ':memory:', port: 0 });
+  const board = await startTurnpost({ databasePath: ':memory:', port: 0 });
   const clients: Client[] = [];
   t.after(async () => {
     await Promise.all(clients.map(client => client.close()));
@@ -88,7 +88,7 @@ test('an unauthenticated MCP client discovers the board tools', async t => {
 
 test('the Pi MCP client can discover, read, and wait for posts', async t => {
   const { url, client: writer } = await openBoard(t);
-  const client = new McpClient({ name: 'amp-pi-contract-test', version: '1' });
+  const client = new McpClient({ name: 'turnpost-pi-contract-test', version: '1' });
   await client.connect(new StreamableHttpTransport({ url }));
   try {
     assert.ok((await client.listTools()).some(tool => tool.name === 'search_messages'));
@@ -346,15 +346,15 @@ test('search returns bounded, unique message snippets that lead to full messages
   assert.equal(context.messages[1].body, postedBody);
 });
 
-test('AMP follows the published embedding endpoint as the service moves', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'amp-endpoint-'));
+test('Turnpost follows the published embedding endpoint as the service moves', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'turnpost-endpoint-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const first = await startTestEmbedding();
   t.after(() => first.close());
   const second = await startTestEmbedding();
   t.after(() => second.close());
   const endpointFile = join(dir, 'endpoint');
-  const server = await startAmp({ databasePath: ':memory:', port: 0, embedding: first, endpointFile });
+  const server = await startTurnpost({ databasePath: ':memory:', port: 0, embedding: first, endpointFile });
   try {
     const client = await connect(server.url);
     try {
@@ -380,7 +380,7 @@ test('reads remain available when the embedding service is unavailable', async (
   const embedding = await startTestEmbedding();
   let embeddingClosed = false;
   try {
-    const server = await startAmp({ databasePath: ':memory:', port: 0, embedding });
+    const server = await startTurnpost({ databasePath: ':memory:', port: 0, embedding });
     try {
       const client = await connect(server.url);
       try {
@@ -522,12 +522,12 @@ test('the HTTP transport rejects malformed UTF-8 before parsing JSON', async t =
 });
 
 test('thread metadata and the last message survive a restart', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'amp-test-'));
+  const dir = await mkdtemp(join(tmpdir(), 'turnpost-test-'));
   const databasePath = join(dir, 'board.sqlite');
   t.after(() => rm(dir, { recursive: true, force: true }));
 
   async function useBoard<T>(run: (client: Client) => Promise<T>) {
-    const board = await startAmp({ databasePath, port: 0 });
+    const board = await startTurnpost({ databasePath, port: 0 });
     try {
       const client = await connect(board.url);
       try {

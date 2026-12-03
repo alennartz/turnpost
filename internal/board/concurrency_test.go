@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"amp/internal/board"
+	"turnpost/internal/board"
 )
 
 func TestConcurrentOpenInitializesOneBoard(t *testing.T) {

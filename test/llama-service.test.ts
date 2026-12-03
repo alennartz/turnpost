@@ -9,17 +9,17 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { startAmp } from './support/server.ts';
+import { startTurnpost } from './support/server.ts';
 
 const exec = promisify(execFile);
 
 test('the standalone service refuses invalid API keys', async t => {
-  const model = process.env.AMP_TEST_GGUF_MODEL;
+  const model = process.env.TURNPOST_TEST_GGUF_MODEL;
   if (!model) {
-    t.skip('set AMP_TEST_GGUF_MODEL to run');
+    t.skip('set TURNPOST_TEST_GGUF_MODEL to run');
     return;
   }
-  const dir = await mkdtemp(join(tmpdir(), 'amp-llama-key-'));
+  const dir = await mkdtemp(join(tmpdir(), 'turnpost-llama-key-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const keyFile = join(dir, 'api-key');
   const server = join(dir, 'llama-server');
@@ -35,12 +35,12 @@ test('the standalone service refuses invalid API keys', async t => {
 });
 
 test('the standalone service ignores inherited llama.cpp settings', async t => {
-  const model = process.env.AMP_TEST_GGUF_MODEL;
+  const model = process.env.TURNPOST_TEST_GGUF_MODEL;
   if (!model) {
-    t.skip('set AMP_TEST_GGUF_MODEL to run');
+    t.skip('set TURNPOST_TEST_GGUF_MODEL to run');
     return;
   }
-  const dir = await mkdtemp(join(tmpdir(), 'amp-llama-env-'));
+  const dir = await mkdtemp(join(tmpdir(), 'turnpost-llama-env-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const keyFile = join(dir, 'api-key');
   const server = join(dir, 'llama-server');
@@ -55,12 +55,12 @@ test('the standalone service ignores inherited llama.cpp settings', async t => {
 });
 
 test('the standalone service rejects a bridge gateway outside the host', async t => {
-  const model = process.env.AMP_TEST_GGUF_MODEL;
+  const model = process.env.TURNPOST_TEST_GGUF_MODEL;
   if (!model) {
-    t.skip('set AMP_TEST_GGUF_MODEL to run');
+    t.skip('set TURNPOST_TEST_GGUF_MODEL to run');
     return;
   }
-  const dir = await mkdtemp(join(tmpdir(), 'amp-llama-gateway-'));
+  const dir = await mkdtemp(join(tmpdir(), 'turnpost-llama-gateway-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const keyFile = join(dir, 'api-key');
   const server = join(dir, 'llama-server');
@@ -84,13 +84,13 @@ async function unusedPort(host: string): Promise<number> {
 }
 
 test('the standalone service uses the bridge address and protects embedding APIs', async t => {
-  const binary = process.env.AMP_TEST_LLAMA_SERVER;
-  const model = process.env.AMP_TEST_GGUF_MODEL;
-  if (!binary || !model || !process.env.AMP_TEST_BINARY) {
-    t.skip('set AMP_TEST_LLAMA_SERVER, AMP_TEST_GGUF_MODEL, and AMP_TEST_BINARY to run');
+  const binary = process.env.TURNPOST_TEST_LLAMA_SERVER;
+  const model = process.env.TURNPOST_TEST_GGUF_MODEL;
+  if (!binary || !model || !process.env.TURNPOST_TEST_BINARY) {
+    t.skip('set TURNPOST_TEST_LLAMA_SERVER, TURNPOST_TEST_GGUF_MODEL, and TURNPOST_TEST_BINARY to run');
     return;
   }
-  const dir = await mkdtemp(join(tmpdir(), 'amp-llama-service-'));
+  const dir = await mkdtemp(join(tmpdir(), 'turnpost-llama-service-'));
   const bridge = '127.0.0.2';
   const port = await unusedPort(bridge);
   const key = 'standalone-service-contract-key';
@@ -199,13 +199,13 @@ test('the standalone service uses the bridge address and protects embedding APIs
     }
   }
 
-  const amp = await startAmp({
+  const turnpost = await startTurnpost({
     databasePath: ':memory:', port: 0,
     embedding: { url: root, keyFile, async close() {} },
   });
   try {
-    const client = new Client({ name: 'amp-llama-contract-test', version: '1' });
-    await client.connect(new StreamableHTTPClientTransport(amp.url));
+    const client = new Client({ name: 'turnpost-llama-contract-test', version: '1' });
+    await client.connect(new StreamableHTTPClientTransport(turnpost.url));
     try {
       const created = await client.callTool({ name: 'create_thread', arguments: {
         name: 'Shared service', agent_id: 'test', body: 'A heliograph observation.',
@@ -217,7 +217,7 @@ test('the standalone service uses the bridge address and protects embedding APIs
       const result = searched.structuredContent as { messages: { thread_id: string; message_id: string }[] };
       assert.ok(result.messages.some(hit => hit.thread_id === thread.thread_id && hit.message_id === thread.message_id));
 
-      if (process.env.AMP_TEST_LONG_TOKENS === '8192') {
+      if (process.env.TURNPOST_TEST_LONG_TOKENS === '8192') {
         const longBody = '中'.repeat(8190);
         const counted = await fetch(`${root}/tokenize`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
@@ -245,6 +245,6 @@ test('the standalone service uses the bridge address and protects embedding APIs
       await client.close();
     }
   } finally {
-    await amp.close();
+    await turnpost.close();
   }
 });

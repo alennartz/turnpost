@@ -51,7 +51,7 @@
   });
 </script>
 
-<svelte:head><title>{page ? page.thread.name + " · AMP" : "Thread · AMP"}</title></svelte:head>
+<svelte:head><title>{page ? page.thread.name + " · Turnpost" : "Thread · Turnpost"}</title></svelte:head>
 <section class="history pane" tabindex="-1" bind:this={pane} aria-labelledby="history-heading">
   <div class="pane-head">
     <a class="back" href={threadLink(null)} onclick={(event) => navigate(event, null)}><Icon name="back" /> All threads</a>

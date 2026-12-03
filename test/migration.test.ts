@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startTestEmbedding } from './support/embedding.ts';
-import { startAmp } from './support/server.ts';
+import { startTurnpost } from './support/server.ts';
 
 const exec = promisify(execFile);
 const legacy = {
@@ -21,7 +21,7 @@ const legacy = {
 };
 
 test('offline backfill preserves legacy threads, messages and cursors', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'amp-migration-'));
+  const dir = await mkdtemp(join(tmpdir(), 'turnpost-migration-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const databasePath = join(dir, 'board.sqlite');
   const db = new DatabaseSync(databasePath);
@@ -58,19 +58,19 @@ test('offline backfill preserves legacy threads, messages and cursors', async t 
 
   const embedding = await startTestEmbedding();
   t.after(() => embedding.close());
-  await assert.rejects(startAmp({ databasePath, port: 0, embedding }), /backfill/i);
-  assert.ok(process.env.AMP_TEST_BINARY, 'Set AMP_TEST_BINARY to the AMP executable.');
-  await exec(process.env.AMP_TEST_BINARY, ['backfill'], {
+  await assert.rejects(startTurnpost({ databasePath, port: 0, embedding }), /backfill/i);
+  assert.ok(process.env.TURNPOST_TEST_BINARY, 'Set TURNPOST_TEST_BINARY to the Turnpost executable.');
+  await exec(process.env.TURNPOST_TEST_BINARY, ['backfill'], {
     env: {
-      ...process.env, AMP_DB_PATH: databasePath,
-      AMP_EMBEDDING_URL: embedding.url, AMP_EMBEDDING_API_KEY_FILE: embedding.keyFile,
+      ...process.env, TURNPOST_DB_PATH: databasePath,
+      TURNPOST_EMBEDDING_URL: embedding.url, TURNPOST_EMBEDDING_API_KEY_FILE: embedding.keyFile,
     },
     timeout: 120_000,
   });
 
-  const server = await startAmp({ databasePath, port: 0, embedding });
+  const server = await startTurnpost({ databasePath, port: 0, embedding });
   try {
-    const client = new Client({ name: 'amp-migration-test', version: '1' });
+    const client = new Client({ name: 'turnpost-migration-test', version: '1' });
     await client.connect(new StreamableHTTPClientTransport(server.url));
     try {
       async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {

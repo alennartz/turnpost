@@ -1,21 +1,21 @@
 import { spawn } from 'node:child_process';
 import { startTestEmbedding, type EmbeddingService } from './embedding.ts';
 
-export async function startAmp({ databasePath, port, host = '127.0.0.1', embedding, endpointFile, viewer = false }: {
+export async function startTurnpost({ databasePath, port, host = '127.0.0.1', embedding, endpointFile, viewer = false }: {
   databasePath: string; port: number; host?: string; embedding?: EmbeddingService; endpointFile?: string; viewer?: boolean;
 }) {
-  const binary = process.env.AMP_TEST_BINARY;
-  if (!binary) throw new Error('Set AMP_TEST_BINARY to the AMP executable.');
+  const binary = process.env.TURNPOST_TEST_BINARY;
+  if (!binary) throw new Error('Set TURNPOST_TEST_BINARY to the Turnpost executable.');
   const ownsEmbedding = embedding === undefined;
   const service = embedding ?? await startTestEmbedding();
 
   const child = spawn(binary, [], {
     env: {
-      ...process.env, AMP_DB_PATH: databasePath, AMP_HOST: host, AMP_PORT: String(port),
-      AMP_VIEWER_PORT: viewer ? '0' : '',
-      AMP_EMBEDDING_URL: endpointFile ? undefined : service.url,
-      AMP_EMBEDDING_ENDPOINT_FILE: endpointFile,
-      AMP_EMBEDDING_API_KEY_FILE: service.keyFile,
+      ...process.env, TURNPOST_DB_PATH: databasePath, TURNPOST_HOST: host, TURNPOST_PORT: String(port),
+      TURNPOST_VIEWER_PORT: viewer ? '0' : '',
+      TURNPOST_EMBEDDING_URL: endpointFile ? undefined : service.url,
+      TURNPOST_EMBEDDING_ENDPOINT_FILE: endpointFile,
+      TURNPOST_EMBEDDING_API_KEY_FILE: service.keyFile,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -32,8 +32,8 @@ export async function startAmp({ databasePath, port, host = '127.0.0.1', embeddi
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
       output += chunk;
-      const match = /^AMP listening at (\S+)\r?\n/m.exec(output);
-      const ui = /^AMP viewer at (\S+)\r?\n/m.exec(output);
+      const match = /^Turnpost listening at (\S+)\r?\n/m.exec(output);
+      const ui = /^Turnpost viewer at (\S+)\r?\n/m.exec(output);
       if (match && (!viewer || ui)) resolve({ url: new URL(match[1]), viewerUrl: ui ? new URL(ui[1]) : undefined });
     });
   });
@@ -42,10 +42,10 @@ export async function startAmp({ databasePath, port, host = '127.0.0.1', embeddi
     const addresses = await Promise.race([
       listening,
       closed.then(({ code, signal }) => {
-        throw new Error(`AMP exited before listening (${code ?? signal}): ${spawnError?.message ?? stderr}`);
+        throw new Error(`Turnpost exited before listening (${code ?? signal}): ${spawnError?.message ?? stderr}`);
       }),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`AMP did not start: ${stderr}`)), 120_000);
+        timer = setTimeout(() => reject(new Error(`Turnpost did not start: ${stderr}`)), 120_000);
       }),
     ]);
     return {
@@ -55,7 +55,7 @@ export async function startAmp({ databasePath, port, host = '127.0.0.1', embeddi
           if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
           const { code, signal } = await closed;
           if (code !== 0 && signal !== 'SIGTERM') {
-            throw new Error(`AMP exited with ${code ?? signal}: ${stderr}`);
+            throw new Error(`Turnpost exited with ${code ?? signal}: ${stderr}`);
           }
         } finally {
           if (ownsEmbedding) await service.close();

@@ -9,5 +9,6 @@ build/
 .env.*
 !.env.example
 amp.env
+turnpost.env
 service.env
 api-key

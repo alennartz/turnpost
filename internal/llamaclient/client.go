@@ -16,7 +16,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"amp/internal/embedding"
+	"turnpost/internal/embedding"
 )
 
 const (

@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"amp/internal/embedding"
-	"amp/internal/llamaclient"
+	"turnpost/internal/embedding"
+	"turnpost/internal/llamaclient"
 )
 
 const proxyTestText = "message visible only to the embedding service"
@@ -70,8 +70,8 @@ func exerciseProxyTestModel(t *testing.T, model embedding.Model, service *embedd
 }
 
 func TestAmbientProxyIsolation(t *testing.T) {
-	if os.Getenv("AMP_PROXY_TEST_CHILD") == "1" {
-		endpoint := os.Getenv("AMP_PROXY_TEST_ENDPOINT")
+	if os.Getenv("TURNPOST_PROXY_TEST_CHILD") == "1" {
+		endpoint := os.Getenv("TURNPOST_PROXY_TEST_ENDPOINT")
 		service := newEmbeddingService(proxyTestText, 7)
 		clients := []struct {
 			name   string
@@ -116,14 +116,14 @@ func TestAmbientProxyIsolation(t *testing.T) {
 	for _, value := range os.Environ() {
 		key, _, _ := strings.Cut(value, "=")
 		switch strings.ToUpper(key) {
-		case "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "REQUEST_METHOD", "AMP_PROXY_TEST_CHILD", "AMP_PROXY_TEST_ENDPOINT":
+		case "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "REQUEST_METHOD", "TURNPOST_PROXY_TEST_CHILD", "TURNPOST_PROXY_TEST_ENDPOINT":
 		default:
 			command.Env = append(command.Env, value)
 		}
 	}
 	command.Env = append(command.Env,
-		"AMP_PROXY_TEST_CHILD=1",
-		"AMP_PROXY_TEST_ENDPOINT="+localhostURL(direct),
+		"TURNPOST_PROXY_TEST_CHILD=1",
+		"TURNPOST_PROXY_TEST_ENDPOINT="+localhostURL(direct),
 		"HTTP_PROXY="+proxy.URL,
 		"http_proxy="+proxy.URL,
 		"HTTPS_PROXY="+proxy.URL,

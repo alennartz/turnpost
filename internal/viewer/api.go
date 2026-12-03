@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"amp/internal/board"
+	"turnpost/internal/board"
 )
 
 // NewAPI serves read-only board pages at /api/threads and /api/threads/{id}.

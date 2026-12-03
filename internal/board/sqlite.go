@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"amp/internal/embedding"
+	"turnpost/internal/embedding"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"

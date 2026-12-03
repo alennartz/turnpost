@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"amp/internal/embedding"
+	"turnpost/internal/embedding"
 )
 
 const fakeSpecialTokens = 2

@@ -7,8 +7,8 @@ import { join } from 'node:path';
 export type EmbeddingService = { url: string; keyFile: string; close(): Promise<void> };
 
 export async function startTestEmbedding(): Promise<EmbeddingService> {
-  const dir = await mkdtemp(join(tmpdir(), 'amp-embedding-'));
-  const key = 'amp-test-embedding-key';
+  const dir = await mkdtemp(join(tmpdir(), 'turnpost-embedding-'));
+  const key = 'turnpost-test-embedding-key';
   const keyFile = join(dir, 'api-key');
   await writeFile(keyFile, `${key}\n`, { mode: 0o600 });
   const server = createServer(async (request, response) => {

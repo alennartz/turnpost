@@ -14,23 +14,23 @@ import (
 	"syscall"
 	"time"
 
-	"amp/internal/board"
-	"amp/internal/embedding"
-	"amp/internal/llamaclient"
-	"amp/internal/mcpserver"
-	"amp/internal/viewer"
+	"turnpost/internal/board"
+	"turnpost/internal/embedding"
+	"turnpost/internal/llamaclient"
+	"turnpost/internal/mcpserver"
+	"turnpost/internal/viewer"
 )
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "amp:", err)
+		fmt.Fprintln(os.Stderr, "turnpost:", err)
 		os.Exit(1)
 	}
 }
 
 func run(args []string) error {
 	if len(args) > 1 || (len(args) == 1 && args[0] != "backfill") {
-		return errors.New("usage: amp [backfill]")
+		return errors.New("usage: turnpost [backfill]")
 	}
 
 	configDir, err := os.UserConfigDir()
@@ -38,11 +38,11 @@ func run(args []string) error {
 		return fmt.Errorf("find configuration directory: %w", err)
 	}
 	sharedConfig := filepath.Join(configDir, "llama-embeddings")
-	databasePath := envOr("AMP_DB_PATH", "amp.sqlite")
+	databasePath := envOr("TURNPOST_DB_PATH", "turnpost.sqlite")
 	if databasePath == "" {
-		return errors.New("AMP_DB_PATH must not be empty")
+		return errors.New("TURNPOST_DB_PATH must not be empty")
 	}
-	keyPath := envOr("AMP_EMBEDDING_API_KEY_FILE", filepath.Join(sharedConfig, "api-key"))
+	keyPath := envOr("TURNPOST_EMBEDDING_API_KEY_FILE", filepath.Join(sharedConfig, "api-key"))
 	key, err := os.ReadFile(keyPath)
 	if err != nil {
 		return fmt.Errorf("read embedding API key: %w", err)
@@ -50,10 +50,10 @@ func run(args []string) error {
 	apiKey := strings.TrimSpace(string(key))
 	client := &http.Client{Timeout: 2 * time.Minute}
 	var model embedding.Model
-	if endpoint, configured := os.LookupEnv("AMP_EMBEDDING_URL"); configured {
+	if endpoint, configured := os.LookupEnv("TURNPOST_EMBEDDING_URL"); configured {
 		model, err = llamaclient.New(endpoint, apiKey, client)
 	} else {
-		endpointFile := envOr("AMP_EMBEDDING_ENDPOINT_FILE", filepath.Join(sharedConfig, "endpoint"))
+		endpointFile := envOr("TURNPOST_EMBEDDING_ENDPOINT_FILE", filepath.Join(sharedConfig, "endpoint"))
 		model, err = llamaclient.NewFromEndpointFile(endpointFile, apiKey, client)
 	}
 	if err != nil {
@@ -71,13 +71,13 @@ func run(args []string) error {
 		return nil
 	}
 
-	host := envOr("AMP_HOST", "127.0.0.1")
+	host := envOr("TURNPOST_HOST", "127.0.0.1")
 	if strings.TrimSpace(host) == "" {
-		return errors.New("AMP_HOST must not be blank")
+		return errors.New("TURNPOST_HOST must not be blank")
 	}
-	port := envOr("AMP_PORT", "3000")
+	port := envOr("TURNPOST_PORT", "3000")
 	if !validPort(port) {
-		return errors.New("AMP_PORT must be an integer from 0 through 65535")
+		return errors.New("TURNPOST_PORT must be an integer from 0 through 65535")
 	}
 	store, err := board.Open(databasePath, embedder)
 	if err != nil {
@@ -95,11 +95,11 @@ func run(args []string) error {
 		return fmt.Errorf("create MCP handler: %w", err)
 	}
 	servers := []endpoint{newEndpoint(listener, handler)}
-	if port := os.Getenv("AMP_VIEWER_PORT"); port != "" {
+	if port := os.Getenv("TURNPOST_VIEWER_PORT"); port != "" {
 		if !validPort(port) {
-			return errors.New("AMP_VIEWER_PORT must be an integer from 0 through 65535")
+			return errors.New("TURNPOST_VIEWER_PORT must be an integer from 0 through 65535")
 		}
-		ui, err := viewer.New(store, os.Getenv("AMP_VIEWER_HOSTNAME"))
+		ui, err := viewer.New(store, os.Getenv("TURNPOST_VIEWER_HOSTNAME"))
 		if err != nil {
 			return err
 		}
@@ -109,9 +109,9 @@ func run(args []string) error {
 		}
 		defer local.Close()
 		servers = append(servers, newEndpoint(local, ui))
-		fmt.Printf("AMP viewer at http://%s/\n", local.Addr())
+		fmt.Printf("Turnpost viewer at http://%s/\n", local.Addr())
 	}
-	fmt.Printf("AMP listening at http://%s/mcp\n", listener.Addr())
+	fmt.Printf("Turnpost listening at http://%s/mcp\n", listener.Addr())
 	return serve(ctx, servers)
 }
 

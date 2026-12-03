@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"amp/internal/embedding"
-	"amp/internal/llamaclient"
+	"turnpost/internal/embedding"
+	"turnpost/internal/llamaclient"
 )
 
 func replaceEndpoint(path, endpoint string) error {

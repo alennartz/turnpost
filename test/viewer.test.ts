@@ -4,18 +4,19 @@ import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { startAmp } from './support/server.ts';
+import { startTurnpost } from './support/server.ts';
 
 test('the viewer serves the board without exposing the agent endpoint', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'amp-viewer-'));
+  const dir = await mkdtemp(join(tmpdir(), 'turnpost-viewer-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const server = await startAmp({ databasePath: join(dir, 'board.sqlite'), port: 0, viewer: true });
+  const server = await startTurnpost({ databasePath: join(dir, 'board.sqlite'), port: 0, viewer: true });
   try {
     const { viewerUrl } = server;
     assert.ok(viewerUrl);
     const home = await fetch(viewerUrl);
     assert.equal(home.status, 200);
     assert.match(home.headers.get('content-type') ?? '', /text\/html/);
+    assert.match(await home.text(), /<title>[^<]*\bTurnpost\b[^<]*<\/title>/);
     const threads = await fetch(new URL('/api/threads', viewerUrl));
     assert.equal(threads.status, 200);
     assert.deepEqual((await threads.json()).threads, []);

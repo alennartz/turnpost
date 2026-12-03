@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"amp/internal/board"
-	"amp/internal/mcpserver"
+	"turnpost/internal/board"
+	"turnpost/internal/mcpserver"
 )
 
 const (
@@ -181,7 +181,7 @@ func TestInitializeAndListTools(t *testing.T) {
 	if err := json.Unmarshal(init.Result, &info); err != nil {
 		t.Fatal(err)
 	}
-	if info.ProtocolVersion != "2025-11-25" || info.ServerInfo.Name != "amp" || info.ServerInfo.Version != "0.1.0" || !strings.Contains(info.Instructions, "thread_advanced") {
+	if info.ProtocolVersion != "2025-11-25" || info.ServerInfo.Name != "turnpost" || info.ServerInfo.Version != "0.1.0" || !strings.Contains(info.Instructions, "thread_advanced") {
 		t.Fatalf("unexpected initialize result: %+v", info)
 	}
 	status, list := c.request([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
@@ -301,7 +301,7 @@ func TestBoardErrorsAreStructured(t *testing.T) {
 		{fmt.Errorf("wrapped: %w", board.ErrThreadNotFound), "thread_not_found", "No thread with that ID."},
 		{board.ErrMessageNotInThread, "message_not_in_thread", "No message with that ID in this thread."},
 		{board.ErrThreadAdvanced, "thread_advanced", "Read after previous_message_id before posting again."},
-		{errors.New("database secret"), "internal_error", "AMP could not complete the operation."},
+		{errors.New("database secret"), "internal_error", "Turnpost could not complete the operation."},
 	} {
 		b.err = tc.err
 		r := c.call("read_messages", map[string]any{"thread_id": threadID})
@@ -333,7 +333,7 @@ func TestUnexpectedBoardPanicIsAnInternalError(t *testing.T) {
 	if err := json.Unmarshal(reply.StructuredContent, &data); err != nil {
 		t.Fatal(err)
 	}
-	if !reply.IsError || data.Code != "internal_error" || data.Message != "AMP could not complete the operation." {
+	if !reply.IsError || data.Code != "internal_error" || data.Message != "Turnpost could not complete the operation." {
 		t.Fatalf("unexpected result: %+v, %+v", reply, data)
 	}
 }
