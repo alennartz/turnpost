@@ -51,3 +51,8 @@ test('deployment retains the previous release and service file', async t => {
   assert.match(await readFile(join(fixture.units, 'turnpost.service'), 'utf8'), /\/app\/turnpost/);
   assert.match(await readFile(fixture.log, 'utf8'), /restart turnpost\.service/);
 });
+
+test('the Turnpost unit does not depend on the bundled embedding service', async () => {
+  const unit = await readFile('deploy/turnpost.service', 'utf8');
+  assert.doesNotMatch(unit, /^[ \t]*(?:Wants|Requires|Requisite|BindsTo|Upholds|After)[ \t]*=.*\bllama-embeddings\.service\b/m);
+});

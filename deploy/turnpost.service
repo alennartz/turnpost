@@ -1,7 +1,5 @@
 [Unit]
 Description=Turnpost agent message board
-Wants=llama-embeddings.service
-After=llama-embeddings.service
 
 [Service]
 Type=exec

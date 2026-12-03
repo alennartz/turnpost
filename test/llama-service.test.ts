@@ -24,7 +24,6 @@ test('the standalone service refuses invalid API keys', async t => {
   const keyFile = join(dir, 'api-key');
   const server = join(dir, 'llama-server');
   await writeFile(server, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  await writeFile(join(dir, 'docker'), '#!/bin/sh\nprintf "127.0.0.2\\n"\n', { mode: 0o755 });
   for (const invalid of ['\n', '   \n', 'first\nsecond\n', 'a\0b\n']) {
     await writeFile(keyFile, invalid, { mode: 0o600 });
     await assert.rejects(exec('sh', ['deploy/llama-service-start.sh'], { env: {
@@ -34,7 +33,7 @@ test('the standalone service refuses invalid API keys', async t => {
   }
 });
 
-test('the standalone service ignores inherited llama.cpp settings', async t => {
+test('the default standalone service needs neither Docker nor iproute2 and ignores inherited llama.cpp settings', async t => {
   const model = process.env.TURNPOST_TEST_GGUF_MODEL;
   if (!model) {
     t.skip('set TURNPOST_TEST_GGUF_MODEL to run');
@@ -46,15 +45,19 @@ test('the standalone service ignores inherited llama.cpp settings', async t => {
   const server = join(dir, 'llama-server');
   await writeFile(keyFile, 'test-key\n', { mode: 0o600 });
   await writeFile(server, '#!/bin/sh\n[ -z "${LLAMA_API_KEY+x}${LLAMA_ARG_DOCKER_REPO+x}${LLAMA_ARG_ROPE_FREQ_BASE+x}" ]\n', { mode: 0o755 });
-  await writeFile(join(dir, 'docker'), '#!/bin/sh\nprintf "127.0.0.2\\n"\n', { mode: 0o755 });
+  for (const tool of ['docker', 'ip']) {
+    await writeFile(join(dir, tool), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  }
   await exec('sh', ['deploy/llama-service-start.sh'], { env: {
     ...process.env, HOME: dir, XDG_CONFIG_HOME: join(dir, '.config'), PATH: [dir, process.env.PATH].join(delimiter),
     LLAMA_SERVER_BIN: server, LLAMA_MODEL_PATH: model, LLAMA_API_KEY_FILE: keyFile,
+    LLAMA_BIND: undefined, LLAMA_PORT: undefined,
     LLAMA_API_KEY: 'ambient-key', LLAMA_ARG_DOCKER_REPO: 'ambient/model', LLAMA_ARG_ROPE_FREQ_BASE: '1',
   } });
+  assert.equal((await readFile(join(dir, '.config/llama-embeddings/endpoint'), 'utf8')).trim(), 'http://127.0.0.1:8081');
 });
 
-test('the standalone service rejects a bridge gateway outside the host', async t => {
+test('the opt-in Docker bridge listener requires access to a gateway on the host', async t => {
   const model = process.env.TURNPOST_TEST_GGUF_MODEL;
   if (!model) {
     t.skip('set TURNPOST_TEST_GGUF_MODEL to run');
@@ -66,12 +69,25 @@ test('the standalone service rejects a bridge gateway outside the host', async t
   const server = join(dir, 'llama-server');
   await writeFile(keyFile, 'test-key\n', { mode: 0o600 });
   await writeFile(server, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  await writeFile(join(dir, 'docker'), '#!/bin/sh\nprintf "192.0.2.10\\n"\n', { mode: 0o755 });
-  await writeFile(join(dir, 'ip'), '#!/bin/sh\nprintf "192.0.2.10 via 192.0.2.1 dev test0\\n"\n', { mode: 0o755 });
-  await assert.rejects(exec('sh', ['deploy/llama-service-start.sh'], { env: {
+  const docker = join(dir, 'docker');
+  const ip = join(dir, 'ip');
+  const env = {
     ...process.env, HOME: dir, XDG_CONFIG_HOME: join(dir, '.config'), PATH: [dir, process.env.PATH].join(delimiter),
     LLAMA_SERVER_BIN: server, LLAMA_MODEL_PATH: model, LLAMA_API_KEY_FILE: keyFile,
-  } }), /bridge gateway.*host/i);
+    LLAMA_BIND: 'docker-bridge', LLAMA_PORT: '8082',
+  };
+  const start = (settings = env) => exec('sh', ['deploy/llama-service-start.sh'], { env: settings });
+  await assert.rejects(start({ ...env, LLAMA_BIND: '0.0.0.0' }), /LLAMA_BIND must be loopback or docker-bridge/);
+
+  await writeFile(docker, '#!/bin/sh\necho "Permission denied" >&2\nexit 1\n', { mode: 0o755 });
+  await assert.rejects(start(), /permission denied/i);
+  await writeFile(docker, '#!/bin/sh\nprintf "192.0.2.10\\n"\n', { mode: 0o755 });
+  await writeFile(ip, '#!/bin/sh\nprintf "192.0.2.10 via 192.0.2.1 dev test0\\n"\n', { mode: 0o755 });
+  await assert.rejects(start(), /bridge gateway.*host/i);
+
+  await writeFile(ip, '#!/bin/sh\nprintf "local 192.0.2.10 dev lo src 192.0.2.10\\n"\n', { mode: 0o755 });
+  await start();
+  assert.equal((await readFile(join(dir, '.config/llama-embeddings/endpoint'), 'utf8')).trim(), 'http://192.0.2.10:8082');
 });
 
 async function unusedPort(host: string): Promise<number> {
@@ -83,7 +99,7 @@ async function unusedPort(host: string): Promise<number> {
   return address.port;
 }
 
-test('the standalone service uses the bridge address and protects embedding APIs', async t => {
+test('the standalone service listens on loopback and protects embedding APIs', async t => {
   const binary = process.env.TURNPOST_TEST_LLAMA_SERVER;
   const model = process.env.TURNPOST_TEST_GGUF_MODEL;
   if (!binary || !model || !process.env.TURNPOST_TEST_BINARY) {
@@ -91,20 +107,18 @@ test('the standalone service uses the bridge address and protects embedding APIs
     return;
   }
   const dir = await mkdtemp(join(tmpdir(), 'turnpost-llama-service-'));
-  const bridge = '127.0.0.2';
-  const port = await unusedPort(bridge);
+  const host = '127.0.0.1';
+  const port = await unusedPort(host);
   const key = 'standalone-service-contract-key';
   const keyFile = join(dir, 'api-key');
   await writeFile(keyFile, `${key}\n`, { mode: 0o600 });
-  const docker = join(dir, 'docker');
-  await writeFile(docker, `#!/bin/sh\nprintf '%s\\n' '${bridge}'\n`, { mode: 0o755 });
 
   const child = spawn('sh', ['deploy/llama-service-start.sh'], {
     env: {
       ...process.env,
       HOME: dir,
       XDG_CONFIG_HOME: join(dir, '.config'),
-      PATH: [dir, process.env.PATH].join(delimiter),
+      LLAMA_BIND: undefined,
       LLAMA_SERVER_BIN: binary,
       LLAMA_MODEL_PATH: model,
       LLAMA_API_KEY_FILE: keyFile,
@@ -126,7 +140,7 @@ test('the standalone service uses the bridge address and protects embedding APIs
     await rm(dir, { recursive: true, force: true });
   });
 
-  const root = `http://${bridge}:${port}`;
+  const root = `http://${host}:${port}`;
   const deadline = Date.now() + 30_000;
   while (true) {
     if (child.exitCode !== null || child.signalCode !== null) {
