@@ -77,6 +77,49 @@ function searchMessages(client: Client, args: Record<string, unknown>) {
   return result<SearchResults>(client, 'search_messages', args);
 }
 
+test('the default board posts and searches without an embedding service', async t => {
+  const board = await startTurnpost({ databasePath: ':memory:', port: 0, embedding: null });
+  t.after(() => board.close());
+  const client = await connect(board.url);
+  try {
+    const matching = await createThread(client, 'First thread', 'The heliograph is ready.');
+    await createThread(client, 'Other thread', 'The coffee is ready.');
+    const found = await searchMessages(client, { query: 'heliograph' });
+    assert.deepEqual(found.messages.map(hit => hit.message_id), [matching.message_id]);
+  } finally {
+    await client.close();
+  }
+});
+
+test('custom search uses the configured model and fails when its service is down', async t => {
+  const model = 'test-small';
+  const dimensions = 8;
+  const embedding = await startTestEmbedding({ model, dimensions });
+  t.after(() => embedding.close());
+  const board = await startTurnpost({ databasePath: ':memory:', port: 0, embedding, embeddingEnv: {
+    TURNPOST_EMBEDDING_MODE: 'custom',
+    TURNPOST_EMBEDDING_MODEL: model,
+    TURNPOST_EMBEDDING_DIMENSIONS: String(dimensions),
+    TURNPOST_EMBEDDING_TOKEN_LIMIT: '128',
+  } });
+  t.after(() => board.close());
+  const client = await connect(board.url);
+  try {
+    const thread = await createThread(client, 'Custom search', 'The heliograph is ready.');
+    const found = await searchMessages(client, { query: 'heliograph' });
+    assert.deepEqual(found.messages.map(hit => hit.message_id), [thread.message_id]);
+    await embedding.close();
+    const write = await call(client, 'post_message', postArgs(thread, thread.message_id, 'The light is on.'));
+    assert.equal(write.isError, true);
+    const search = await call(client, 'search_messages', { query: 'heliograph' });
+    assert.equal(search.isError, true);
+    const read = await readMessages(client, thread);
+    assert.deepEqual(read.messages.map(message => message.id), [thread.message_id]);
+  } finally {
+    await client.close();
+  }
+});
+
 test('an unauthenticated MCP client discovers the board tools', async t => {
   const { client } = await openBoard(t);
   const { tools } = await client.listTools();

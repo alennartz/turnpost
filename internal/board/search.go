@@ -10,18 +10,14 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"turnpost/internal/embedding"
 )
-
-const vectorDimensions = 384
 
 type encodedChunk struct {
 	text   string
 	vector []byte
 }
 
-func encodeVector(vector []float32) ([]byte, error) {
+func encodeVector(vector []float32, vectorDimensions int) ([]byte, error) {
 	if len(vector) != vectorDimensions {
 		return nil, fmt.Errorf("embedding has %d dimensions, want %d", len(vector), vectorDimensions)
 	}
@@ -41,8 +37,11 @@ func encodeVector(vector []float32) ([]byte, error) {
 	return encoded, nil
 }
 
-func embedDocument(ctx context.Context, embedder embedding.Embedder, body string) ([]encodedChunk, error) {
-	chunks, err := embedder.EmbedDocument(ctx, body)
+func (c EmbeddingConfig) embedDocument(ctx context.Context, body string) ([]encodedChunk, error) {
+	if c.Embedder == nil {
+		return nil, nil
+	}
+	chunks, err := c.Embedder.EmbedDocument(ctx, body)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +53,7 @@ func embedDocument(ctx context.Context, embedder embedding.Embedder, body string
 		if chunk.Text == "" || !utf8.ValidString(chunk.Text) {
 			return nil, fmt.Errorf("chunk %d has empty or invalid text", i)
 		}
-		vector, err := encodeVector(chunk.Vector)
+		vector, err := encodeVector(chunk.Vector, c.Dimensions)
 		if err != nil {
 			return nil, fmt.Errorf("chunk %d: %w", i, err)
 		}
@@ -77,7 +76,7 @@ func indexMessage(ctx context.Context, conn sqlRunner, id, body string, chunks [
 }
 
 func cosine(query []float32, queryNorm float64, encoded []byte) (float64, error) {
-	if len(encoded) != vectorDimensions*4 {
+	if len(encoded) != len(query)*4 {
 		return 0, errors.New("stored embedding has invalid length")
 	}
 	var dot, squaredNorm float64
@@ -150,42 +149,83 @@ func (b *sqliteBoard) SearchMessages(ctx context.Context, input SearchMessagesIn
 	if err := validLimit(input.Limit); err != nil {
 		return SearchMessagesResult{}, err
 	}
-	query, err := b.embedder.EmbedQuery(ctx, input.Query)
-	if err != nil {
-		return SearchMessagesResult{}, err
+	var vector []float32
+	lexicalLimit := input.Limit
+	if b.embedding.Embedder != nil {
+		var err error
+		vector, err = b.embedding.Embedder.EmbedQuery(ctx, input.Query)
+		if err != nil {
+			return SearchMessagesResult{}, err
+		}
+		if _, err := encodeVector(vector, b.embedding.Dimensions); err != nil {
+			return SearchMessagesResult{}, fmt.Errorf("query embedding: %w", err)
+		}
+		lexicalLimit = -1
 	}
-	if _, err := encodeVector(query); err != nil {
-		return SearchMessagesResult{}, fmt.Errorf("query embedding: %w", err)
-	}
-	var querySquaredNorm float64
-	for _, value := range query {
-		querySquaredNorm += float64(value) * float64(value)
-	}
-	queryNorm := math.Sqrt(querySquaredNorm)
 	tx, err := b.db.BeginTx(ctx, nil)
 	if err != nil {
 		return SearchMessagesResult{}, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT m.id, c.vector
+	ids, err := rankLexical(ctx, tx, input.Query, lexicalLimit)
+	if err != nil {
+		return SearchMessagesResult{}, err
+	}
+	if vector != nil {
+		ids, err = rankHybrid(ctx, tx, vector, ids, input.Limit)
+		if err != nil {
+			return SearchMessagesResult{}, err
+		}
+	}
+	return loadSearchHits(ctx, tx, ids)
+}
+
+func rankLexical(ctx context.Context, conn sqlRunner, query string, limit int) ([]string, error) {
+	expression := lexicalExpression(query)
+	if expression == "" {
+		return nil, nil
+	}
+	rows, err := conn.QueryContext(ctx, `SELECT message_id FROM board_message_fts
+		WHERE board_message_fts MATCH ? ORDER BY bm25(board_message_fts), message_id LIMIT ?`, expression, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func rankHybrid(ctx context.Context, conn sqlRunner, query []float32, lexical []string, limit int) ([]string, error) {
+	var querySquaredNorm float64
+	for _, value := range query {
+		querySquaredNorm += float64(value) * float64(value)
+	}
+	queryNorm := math.Sqrt(querySquaredNorm)
+	rows, err := conn.QueryContext(ctx, `SELECT m.id, c.vector
 		FROM messages m JOIN threads t ON t.number = m.thread_number
 		LEFT JOIN board_message_chunks c ON c.message_id = m.id
 		ORDER BY m.thread_number, m.position, c.chunk_index`)
 	if err != nil {
-		return SearchMessagesResult{}, err
+		return nil, err
 	}
+	defer rows.Close()
 	messages := make(map[string]*rankedMessage)
 	for rows.Next() {
 		var id string
 		var vector []byte
 		if err := rows.Scan(&id, &vector); err != nil {
-			rows.Close()
-			return SearchMessagesResult{}, err
+			return nil, err
 		}
 		similarity, err := cosine(query, queryNorm, vector)
 		if err != nil {
-			rows.Close()
-			return SearchMessagesResult{}, fmt.Errorf("message %s: %w", id, err)
+			return nil, fmt.Errorf("message %s: %w", id, err)
 		}
 		message, exists := messages[id]
 		if !exists {
@@ -195,11 +235,7 @@ func (b *sqliteBoard) SearchMessages(ctx context.Context, input SearchMessagesIn
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
-		return SearchMessagesResult{}, err
-	}
-	if err := rows.Close(); err != nil {
-		return SearchMessagesResult{}, err
+		return nil, err
 	}
 	semantic := make([]*rankedMessage, 0, len(messages))
 	for _, message := range messages {
@@ -214,30 +250,12 @@ func (b *sqliteBoard) SearchMessages(ctx context.Context, input SearchMessagesIn
 	for i, message := range semantic {
 		message.score = 1 / (60.0 + float64(i+1))
 	}
-	if expression := lexicalExpression(input.Query); expression != "" {
-		rows, err := tx.QueryContext(ctx, `SELECT message_id FROM board_message_fts
-			WHERE board_message_fts MATCH ? ORDER BY bm25(board_message_fts), message_id`, expression)
-		if err != nil {
-			return SearchMessagesResult{}, err
+	for i, id := range lexical {
+		message, exists := messages[id]
+		if !exists {
+			return nil, fmt.Errorf("search index references unknown message %s", id)
 		}
-		defer rows.Close()
-		for rank := 1; rows.Next(); rank++ {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				return SearchMessagesResult{}, err
-			}
-			message, exists := messages[id]
-			if !exists {
-				return SearchMessagesResult{}, fmt.Errorf("search index references unknown message %s", id)
-			}
-			message.score += 1 / (60.0 + float64(rank))
-		}
-		if err := rows.Err(); err != nil {
-			return SearchMessagesResult{}, err
-		}
-		if err := rows.Close(); err != nil {
-			return SearchMessagesResult{}, err
-		}
+		message.score += 1 / (60.0 + float64(i+1))
 	}
 	sort.Slice(semantic, func(i, j int) bool {
 		if semantic[i].score != semantic[j].score {
@@ -245,22 +263,23 @@ func (b *sqliteBoard) SearchMessages(ctx context.Context, input SearchMessagesIn
 		}
 		return semantic[i].id < semantic[j].id
 	})
-	if len(semantic) > input.Limit {
-		semantic = semantic[:input.Limit]
+	ranked := make([]string, min(limit, len(semantic)))
+	for i := range ranked {
+		ranked[i] = semantic[i].id
 	}
-	return loadSearchHits(ctx, tx, semantic)
+	return ranked, nil
 }
 
-func loadSearchHits(ctx context.Context, conn sqlRunner, ranked []*rankedMessage) (SearchMessagesResult, error) {
+func loadSearchHits(ctx context.Context, conn sqlRunner, ranked []string) (SearchMessagesResult, error) {
 	result := SearchMessagesResult{Messages: make([]SearchHit, len(ranked))}
 	if len(ranked) == 0 {
 		return result, nil
 	}
 	positions := make(map[string]int, len(ranked))
 	args := make([]any, len(ranked))
-	for i, message := range ranked {
-		positions[message.id] = i
-		args[i] = message.id
+	for i, id := range ranked {
+		positions[id] = i
+		args[i] = id
 	}
 	placeholders := strings.Repeat("?,", len(ranked)-1) + "?"
 	rows, err := conn.QueryContext(ctx, `SELECT t.id, t.name, m.id, m.agent_id, m.created_at, m.body

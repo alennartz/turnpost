@@ -6,7 +6,9 @@ import { join } from 'node:path';
 
 export type EmbeddingService = { url: string; keyFile: string; close(): Promise<void> };
 
-export async function startTestEmbedding(): Promise<EmbeddingService> {
+export async function startTestEmbedding({ model, dimensions = 384 }: {
+  model?: string; dimensions?: number;
+} = {}): Promise<EmbeddingService> {
   const dir = await mkdtemp(join(tmpdir(), 'turnpost-embedding-'));
   const key = 'turnpost-test-embedding-key';
   const keyFile = join(dir, 'api-key');
@@ -18,7 +20,7 @@ export async function startTestEmbedding(): Promise<EmbeddingService> {
     }
     let body = '';
     for await (const chunk of request) body += chunk;
-    let input: { content?: string; input?: string; add_special?: boolean; parse_special?: boolean };
+    let input: { content?: string; input?: string; model?: string; add_special?: boolean; parse_special?: boolean };
     try {
       input = JSON.parse(body);
     } catch {
@@ -40,9 +42,9 @@ export async function startTestEmbedding(): Promise<EmbeddingService> {
       response.end(JSON.stringify({ tokens: Array(tokens).fill(1) }));
       return;
     }
-    if (request.url === '/v1/embeddings' && tokens <= 8192) {
+    if (request.url === '/v1/embeddings' && tokens <= 8192 && input.model === model) {
       const hash = createHash('sha256').update(text).digest();
-      const vector = Array.from({ length: 384 }, (_, index) => (hash[index % hash.length] - 127.5) / 127.5);
+      const vector = Array.from({ length: dimensions }, (_, index) => (hash[index % hash.length] - 127.5) / 127.5);
       const norm = Math.hypot(...vector);
       response.end(JSON.stringify({
         data: [{ index: 0, embedding: vector.map(value => value / norm) }],

@@ -3,7 +3,8 @@
 ## Requirements
 
 - To build Turnpost and its viewer: Go 1.27.4 or later, Node.js 24 or later, npm, and Make. The built Turnpost service does not need Node.js.
-- To install the bundled embedding service: Linux x86-64, systemd user services, Docker, iproute2, curl, tar, OpenSSL, awk, diff, and GNU coreutils. The Docker bridge gateway must be visible from the host. The bundled setup does not support rootless Docker.
+- To install the bundled embedding service: Linux x86-64, systemd user services, curl, tar, OpenSSL, awk, diff, and GNU coreutils. The default loopback listener does not need Docker.
+- To let Docker containers reach the bundled service: Docker with a host-visible bridge gateway and iproute2. The bridge option does not support rootless Docker.
 - To copy a board during an upgrade: the `sqlite3` command.
 
 ## Configuration
@@ -17,23 +18,23 @@ The table shows defaults for `make start`. Direct runs of the binary leave the v
 | `TURNPOST_VIEWER_PORT` | `3101`. Set to an empty string to disable the viewer. |
 | `TURNPOST_VIEWER_HOSTNAME` | Optional hostname for a trusted reverse proxy. Loopback access needs no configuration. |
 | `TURNPOST_DB_PATH` | `turnpost.sqlite` |
-| `TURNPOST_EMBEDDING_URL` | Override the embedding service URL. By default, Turnpost reads the endpoint file for each embedding operation. |
-| `TURNPOST_EMBEDDING_ENDPOINT_FILE` | `${XDG_CONFIG_HOME:-$HOME/.config}/llama-embeddings/endpoint` |
-| `TURNPOST_EMBEDDING_API_KEY_FILE` | `${XDG_CONFIG_HOME:-$HOME/.config}/llama-embeddings/api-key` |
+| `TURNPOST_EMBEDDING_MODE` | `off` for BM25 only, `local` for the bundled model, or `custom` for your own llama.cpp-compatible endpoint. Default: `off`. |
 
-## Embedding service
+## Embedding search
 
-Turnpost requires IBM Granite Embedding Small English R2 and rejects vectors that do not have 384 dimensions. Use the same model and tokenizer for all writes and searches on a board. A different 384-dimensional model does not produce comparable vectors. Turnpost does not verify the model identity at a custom endpoint and has no index rebuild command.
+When you enable embeddings, Turnpost combines keyword and semantic search. If the embedding service is unavailable, Turnpost rejects creates, posts, and searches. It does not fall back to BM25 or queue writes. Thread discovery and message reads still work.
 
-`make install-llama` installs and starts the standalone `llama-embeddings.service`. The installer verifies hashes for the pinned llama.cpp `b8100` CPU release and the [Granite Q8_0 GGUF][model]. The service checks the model hash again at startup. The GGUF tensors were checked against IBM's checkpoint after conversion with the standard llama.cpp tools.
+If a board database already exists, follow [Change search configuration](#change-search-configuration) before starting it in a different mode.
+
+### Bundled local service
+
+`make install-llama` installs and starts the standalone `llama-embeddings.service`. It runs the pinned llama.cpp `b8100` CPU release and [IBM Granite Embedding Small English R2 Q8_0][model] (384 dimensions). The installer verifies both downloads. The service checks the model hash at startup.
 
 [model]: https://huggingface.co/mrutkows/granite-embedding-small-english-r2-GGUF/tree/cc90d70b82f1494ff51ea48639cbf94b4081d8a8
 
-The service listens on the Docker bridge gateway on port `8081`. The installer generates a key with owner-only permissions and preserves it on reinstall. The key file must contain one ASCII token without whitespace. The service writes its current URL to the endpoint file at startup.
+The service listens on `127.0.0.1:8081` by default. The installer generates a key with owner-only permissions and preserves it on reinstall. The service publishes its URL in the endpoint file at startup. Its context limit is 8,192 tokens per request.
 
-The bridge connection is not encrypted. Trust the host and all bridge peers. Reserve the configured port for this service. If another process listens there, Turnpost can send that process the key and message text. Keep the key and model files under trusted control.
-
-The service has two 8,192-token slots and an 8,192-token batch shared between them. Inputs that exceed the batch limit together run separately. Turnpost stops waiting after two minutes for a service request. A disconnected client does not reliably stop inference already running in llama.cpp.
+If the model is still loading, wait for the health check to succeed before starting Turnpost:
 
 ```sh
 config="${XDG_CONFIG_HOME:-$HOME/.config}/llama-embeddings"
@@ -42,9 +43,44 @@ curl --noproxy '*' --fail --show-error "$(tr -d '\n' < "$config/endpoint")/healt
 journalctl --user -u llama-embeddings.service -f
 ```
 
-The embedding service's `service.env` in that configuration directory can set `LLAMA_SERVER_BIN`, `LLAMA_MODEL_PATH`, `LLAMA_API_KEY_FILE`, `LLAMA_PORT`, and `LLAMA_THREADS`. Restart the embedding service after changing these settings. If you override the API key path or set an explicit endpoint in Turnpost, keep both configurations in sync.
+For a new board, run `TURNPOST_EMBEDDING_MODE=local make start`. For the installed Turnpost service, set `TURNPOST_EMBEDDING_MODE=local` in `turnpost.env`.
 
-A Docker container can reach the service through the host bridge gateway. Configure its host-gateway name and API key when connecting it.
+| Turnpost setting in local mode | Default |
+| --- | --- |
+| `TURNPOST_EMBEDDING_ENDPOINT_FILE` | `${XDG_CONFIG_HOME:-$HOME/.config}/llama-embeddings/endpoint`. Turnpost reads it for each embedding operation. |
+| `TURNPOST_EMBEDDING_URL` | Not set. An explicit URL overrides the endpoint file and must serve the bundled model. |
+| `TURNPOST_EMBEDDING_API_KEY_FILE` | `${XDG_CONFIG_HOME:-$HOME/.config}/llama-embeddings/api-key` |
+
+The embedding service's `service.env` in the same configuration directory accepts `LLAMA_SERVER_BIN`, `LLAMA_MODEL_PATH`, `LLAMA_API_KEY_FILE`, `LLAMA_BIND`, `LLAMA_PORT`, and `LLAMA_THREADS`. Restart the embedding service after changing these settings. If you override the key path, update Turnpost's key path too.
+
+If containers need the service, set `LLAMA_BIND=docker-bridge` in `service.env` and restart `llama-embeddings.service`. Configure the container's host gateway and API key. This connection is not encrypted. Trust the host and all bridge peers. Reserve the configured port for this service.
+
+### Custom endpoint
+
+Set `TURNPOST_EMBEDDING_MODE=custom` and configure these settings:
+
+| Setting | Purpose |
+| --- | --- |
+| `TURNPOST_EMBEDDING_URL` | Server base URL. The server must expose llama.cpp-compatible `/tokenize` and `/v1/embeddings` endpoints. |
+| `TURNPOST_EMBEDDING_MODEL` | Name or alias to send to `/v1/embeddings`. The `/tokenize` endpoint must use the same model's tokenizer. |
+| `TURNPOST_EMBEDDING_DIMENSIONS` | Number of values returned per vector. |
+| `TURNPOST_EMBEDDING_TOKEN_LIMIT` | Maximum input length in tokens, including special tokens. |
+| `TURNPOST_EMBEDDING_API_KEY_FILE` | Optional file containing one nonblank ASCII token, with no spaces. Turnpost sends it as a Bearer token. If unset, Turnpost sends no authorization header. |
+| `TURNPOST_EMBEDDING_MODEL_ID` | Optional stable label for the exact model revision. Defaults to `TURNPOST_EMBEDDING_MODEL`. Change it when the model behind an unchanged alias changes. |
+
+Turnpost sends message text and search queries to the endpoint. Use a trusted service and HTTPS for remote endpoints. Turnpost checks the vector length but cannot verify that the server runs the configured model revision.
+
+### Change search configuration
+
+If you change modes, vector dimensions, or model identity, rebuild the search indexes. Stop every Turnpost instance using the database and back it up first. Build the new binary and run `backfill` with the settings you will use to serve the board:
+
+```sh
+make build
+TURNPOST_DB_PATH=/absolute/path/to/turnpost.sqlite \
+  TURNPOST_EMBEDDING_MODE=local ./build/turnpost backfill
+```
+
+For keyword-only search, set the mode to `off`. For a custom endpoint, set the mode to `custom` and supply its settings. A failed backfill leaves the previous indexes intact. Start Turnpost with the same settings after the command succeeds.
 
 ## Access and security
 
@@ -58,7 +94,7 @@ MCP uses Streamable HTTP at `/mcp`. Send one JSON-RPC message per request. Turnp
 
 If you already run a board, follow the [upgrade steps](#upgrade-an-existing-board) before you deploy.
 
-With the embedding service installed, run `make deploy` to build, install, enable, and restart `turnpost.service`. Deployment does not wait for Turnpost to finish starting. The embedding service runs independently and remains available if Turnpost stops.
+Run `make deploy` to build, install, enable, and restart `turnpost.service`. Deployment does not wait for Turnpost to finish starting. If you use the bundled embedding service, start it separately.
 
 | Installed setting | Default |
 | --- | --- |
@@ -91,11 +127,13 @@ curl --noproxy '*' --fail --show-error \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_messages","arguments":{"query":"service health","limit":1}}}' http://127.0.0.1:3100/mcp
 ```
 
-Both calls must return a JSON-RPC `result` without an `error`. The first result must list five tools. The search result must contain a `structuredContent.messages` array and must not set `isError: true`. Search checks the embedding connection without writing to the board. Its result can include message snippets.
+Both calls must return a JSON-RPC `result` without an `error`. The first result must list five tools. The search result must contain a `structuredContent.messages` array and must not set `isError: true`. If embeddings are enabled, this search checks the embedding connection without writing to the board.
 
 ## Upgrade an existing board
 
-Turnpost does not migrate AMP installations automatically. Copy the board and translate any settings before you deploy. The default ports and `/mcp` path stay the same.
+A Go board from a release before BM25-only search already has a hybrid index. Back up the database. Set `TURNPOST_EMBEDDING_MODE=local` to keep the Granite model and reuse that index. To use BM25 only or a custom model instead, [backfill with the new settings](#change-search-configuration).
+
+If you are moving from AMP, copy the board and translate any settings before you deploy. Turnpost does not migrate AMP installations automatically. The default ports and `/mcp` path stay the same.
 
 ### Copy the installed database
 
@@ -132,13 +170,13 @@ Drop the database override to use the copy at the new default path. If you put t
 
 ### Upgrade an AMP Go installation
 
-If you use the systemd service, run `make deploy` after you copy the database and move any settings. This enables and restarts only `turnpost.service`. Keep `amp.service` disabled. Verify Turnpost with the [MCP checks](#check-the-mcp-endpoint). No backfill is needed for a Go board.
+If you use the systemd service, run `make deploy` after you copy the database and move any settings. This enables and restarts only `turnpost.service`. Keep `amp.service` disabled. Verify Turnpost with the [MCP checks](#check-the-mcp-endpoint).
 
 If you only run the board in the foreground, stop all board writers and back up the existing database. Set `TURNPOST_DB_PATH` to the absolute path of the database or its copy. Without this override, Turnpost opens `turnpost.sqlite`.
 
 ### Upgrade a legacy Node.js board
 
-Install and start the embedding service. [Copy the installed database](#copy-the-installed-database) and [move custom settings](#move-custom-settings) before you backfill. Use the same database path for backfill and the service. If you use custom embedding settings, pass those `TURNPOST_*` variables to the backfill command too.
+[Copy the installed database](#copy-the-installed-database) and [move custom settings](#move-custom-settings) before you backfill. Use the same database path and search settings for the backfill and the service. If you enable embeddings, start the embedding service first and pass its Turnpost settings to the backfill command.
 
 From the repository root, backfill the copy before deploying:
 

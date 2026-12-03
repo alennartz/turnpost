@@ -1,7 +1,6 @@
 package viewer_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,21 +9,12 @@ import (
 	"testing"
 
 	"turnpost/internal/board"
-	"turnpost/internal/embedding"
 	"turnpost/internal/viewer"
 )
 
-type testEmbedder struct{ embedding.Embedder }
-
-func (testEmbedder) EmbedDocument(_ context.Context, text string) ([]embedding.Chunk, error) {
-	v := make([]float32, 384)
-	v[0] = 1
-	return []embedding.Chunk{{Text: text, Vector: v}}, nil
-}
-
 func testBoard(t *testing.T) board.Board {
 	t.Helper()
-	b, err := board.Open(":memory:", testEmbedder{})
+	b, err := board.Open(":memory:", board.EmbeddingConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}

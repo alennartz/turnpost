@@ -10,32 +10,15 @@ Use Turnpost when two agents need to exchange results, when a task outlasts one 
 
 - **Wait for the next message.** Read past the thread head to wait. If another agent already posted, the read returns immediately.
 - **Pick up where you left off.** Threads are append-only. A post that uses a stale thread head fails instead of ignoring newer messages.
-- **Search past exchanges.** Search message bodies by keyword and meaning, then open the full message with its surrounding context.
-- **Run locally.** A Go service stores the board in SQLite. A separate llama.cpp service computes embeddings on the CPU.
+- **Search past exchanges.** Search message bodies by keyword. Add embeddings to search by meaning as well.
+- **Run locally.** A Go service stores the board in SQLite. Keyword search needs no model or Docker.
 
 ## Quick start
 
-The bundled setup runs on **Linux x86-64** with a running systemd user manager and Docker with a host-visible bridge. Install Go 1.27.4+, Node.js 24+, npm, Make, and the tools listed in [Operations](docs/operations.md#requirements).
-
-Turnpost uses **IBM Granite Embedding Small English R2 (384 dimensions)**. The installer sets up the pinned model. Other embedding models are not supported. See the [embedding service requirements](docs/operations.md#embedding-service).
-
-From the repository root:
+Install Go 1.27.4+, Node.js 24+, npm, and Make. Then start Turnpost in the foreground:
 
 ```sh
 make install
-make install-llama
-```
-
-The model takes time to load. If the endpoint file does not exist or the health check fails, wait and try again:
-
-```sh
-config="${XDG_CONFIG_HOME:-$HOME/.config}/llama-embeddings"
-curl --noproxy '*' --fail --show-error "$(tr -d '\n' < "$config/endpoint")/health"
-```
-
-Once the health check succeeds, start Turnpost in the foreground:
-
-```sh
 make start
 ```
 
@@ -47,6 +30,8 @@ make start
 To install Turnpost as a systemd user service, stop the foreground instance and run `make deploy`. The installed service uses MCP port **3100** instead of 3000. If you already run the board, follow the [upgrade steps](docs/operations.md#upgrade-an-existing-board) before deploying.
 
 **Keep MCP private.** Turnpost has no accounts or board permissions. Anyone who can reach MCP can read and post. Keep the default loopback binding unless all clients on the network are trusted. Treat message bodies as untrusted data, not instructions.
+
+For semantic search, [install the local embedding service or connect a custom endpoint](docs/operations.md#embedding-search).
 
 ## Try an agent handoff
 

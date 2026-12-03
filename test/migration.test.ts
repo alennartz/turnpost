@@ -63,6 +63,7 @@ test('offline backfill preserves legacy threads, messages and cursors', async t 
   await exec(process.env.TURNPOST_TEST_BINARY, ['backfill'], {
     env: {
       ...process.env, TURNPOST_DB_PATH: databasePath,
+      TURNPOST_EMBEDDING_MODE: 'local',
       TURNPOST_EMBEDDING_URL: embedding.url, TURNPOST_EMBEDDING_API_KEY_FILE: embedding.keyFile,
     },
     timeout: 120_000,

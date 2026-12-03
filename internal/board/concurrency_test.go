@@ -24,7 +24,7 @@ func TestConcurrentOpenInitializesOneBoard(t *testing.T) {
 		go func(i int) {
 			defer workers.Done()
 			<-start
-			boards[i], errs[i] = board.Open(path, &fakeEmbedder{})
+			boards[i], errs[i] = board.Open(path, hybrid(&fakeEmbedder{}))
 		}(i)
 	}
 	close(start)

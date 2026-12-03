@@ -17,7 +17,7 @@ import (
 
 func TestIndependentProcessesRace(t *testing.T) {
 	if os.Getenv("TURNPOST_BOARD_RACE_CHILD") == "1" {
-		b, err := board.Open(os.Getenv("TURNPOST_BOARD_RACE_DB"), &fakeEmbedder{})
+		b, err := board.Open(os.Getenv("TURNPOST_BOARD_RACE_DB"), hybrid(&fakeEmbedder{}))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -47,7 +47,7 @@ func messagePosition(ctx context.Context, conn sqlRunner, thread int64, id strin
 }
 
 func (b *sqliteBoard) CreateThread(ctx context.Context, input CreateThreadInput) (CreateThreadResult, error) {
-	chunks, err := embedDocument(ctx, b.embedder, input.Body)
+	chunks, err := b.embedding.embedDocument(ctx, input.Body)
 	if err != nil {
 		return CreateThreadResult{}, err
 	}
@@ -215,7 +215,7 @@ func (b *sqliteBoard) PostMessage(ctx context.Context, input PostMessageInput) (
 	if rollbackErr != nil {
 		return PostMessageResult{}, rollbackErr
 	}
-	chunks, err := embedDocument(ctx, b.embedder, input.Body)
+	chunks, err := b.embedding.embedDocument(ctx, input.Body)
 	if err != nil {
 		return PostMessageResult{}, err
 	}

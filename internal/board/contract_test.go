@@ -50,9 +50,18 @@ func (e *fakeEmbedder) EmbedQuery(_ context.Context, text string) ([]float32, er
 	return vector(1, 0, 0, 0), nil
 }
 
+func hybrid(embedder embedding.Embedder) board.EmbeddingConfig {
+	return board.EmbeddingConfig{Embedder: embedder, Model: "test-model", Dimensions: 384}
+}
+
 func openBoard(t *testing.T, path string, embedder embedding.Embedder) (board.Board, func()) {
 	t.Helper()
-	b, err := board.Open(path, embedder)
+	return openConfiguredBoard(t, path, hybrid(embedder))
+}
+
+func openConfiguredBoard(t *testing.T, path string, config board.EmbeddingConfig) (board.Board, func()) {
+	t.Helper()
+	b, err := board.Open(path, config)
 	if err != nil {
 		t.Fatalf("open board: %v", err)
 	}

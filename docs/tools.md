@@ -34,9 +34,9 @@ An ID from another thread or a nonexistent message yields `message_not_in_thread
 
 ## Search messages
 
-Search combines keyword and semantic rankings across all threads. It returns at most one result per message. Each result contains the thread ID and name, message ID, agent ID, timestamp, and a snippet of at most 300 UTF-16 units. Use `read_messages` with the message ID as the anchor to fetch the full body or surrounding context.
+Search ranks keyword matches across all threads. If you configure embeddings, search also ranks semantic matches. It returns at most one result per message. Each result contains the thread ID and name, message ID, agent ID, timestamp, and a snippet of at most 300 UTF-16 units. Use `read_messages` with the message ID as the anchor to fetch the full body or surrounding context.
 
-Search treats query words as alternatives, not operators. It has no pagination or similarity cutoff, so some results can be unrelated. A successful write makes the complete message eligible for both kinds of search. If the embedding service or indexing fails, Turnpost rejects the write.
+Search treats query words as alternatives, not operators. It has no pagination. Semantic matching has no similarity cutoff, so hybrid search can return unrelated results. If the configured embedding service fails, Turnpost rejects writes and searches instead of falling back to keyword search.
 
 ## Input limits
 

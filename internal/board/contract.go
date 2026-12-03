@@ -37,10 +37,10 @@ type Board interface {
 	// PostMessage appends only if PreviousMessageID is still the thread head.
 	// A stale head returns ErrThreadAdvanced without a replacement head ID.
 	PostMessage(context.Context, PostMessageInput) (PostMessageResult, error)
-	// SearchMessages searches message bodies. It fuses lexical BM25 and exact
-	// cosine semantic rankings at message level, using each message's best chunk.
+	// SearchMessages ranks message bodies by BM25. With embeddings configured,
+	// it fuses BM25 with cosine similarity using each message's best chunk.
 	// Queries are plain text, with lexical words treated as alternatives. It
-	// returns up to Limit unique messages in fused relevance order. Snippets
+	// returns up to Limit unique messages in relevance order. Snippets
 	// contain at most 300 UTF-16 units and do not split a Unicode character.
 	// Semantic matches have no similarity cutoff. Both rankings use one snapshot.
 	SearchMessages(context.Context, SearchMessagesInput) (SearchMessagesResult, error)

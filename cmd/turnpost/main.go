@@ -8,15 +8,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"turnpost/internal/board"
-	"turnpost/internal/embedding"
-	"turnpost/internal/llamaclient"
 	"turnpost/internal/mcpserver"
 	"turnpost/internal/viewer"
 )
@@ -33,38 +30,19 @@ func run(args []string) error {
 		return errors.New("usage: turnpost [backfill]")
 	}
 
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		return fmt.Errorf("find configuration directory: %w", err)
-	}
-	sharedConfig := filepath.Join(configDir, "llama-embeddings")
 	databasePath := envOr("TURNPOST_DB_PATH", "turnpost.sqlite")
 	if databasePath == "" {
 		return errors.New("TURNPOST_DB_PATH must not be empty")
 	}
-	keyPath := envOr("TURNPOST_EMBEDDING_API_KEY_FILE", filepath.Join(sharedConfig, "api-key"))
-	key, err := os.ReadFile(keyPath)
-	if err != nil {
-		return fmt.Errorf("read embedding API key: %w", err)
-	}
-	apiKey := strings.TrimSpace(string(key))
-	client := &http.Client{Timeout: 2 * time.Minute}
-	var model embedding.Model
-	if endpoint, configured := os.LookupEnv("TURNPOST_EMBEDDING_URL"); configured {
-		model, err = llamaclient.New(endpoint, apiKey, client)
-	} else {
-		endpointFile := envOr("TURNPOST_EMBEDDING_ENDPOINT_FILE", filepath.Join(sharedConfig, "endpoint"))
-		model, err = llamaclient.NewFromEndpointFile(endpointFile, apiKey, client)
-	}
+	search, err := embeddingConfig()
 	if err != nil {
 		return fmt.Errorf("configure embedding service: %w", err)
 	}
-	embedder := embedding.New(model)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if len(args) == 1 {
-		if err := board.Backfill(ctx, databasePath, embedder); err != nil {
+		if err := board.Backfill(ctx, databasePath, search); err != nil {
 			return fmt.Errorf("backfill board: %w", err)
 		}
 		fmt.Println("Backfill complete.")
@@ -79,7 +57,7 @@ func run(args []string) error {
 	if !validPort(port) {
 		return errors.New("TURNPOST_PORT must be an integer from 0 through 65535")
 	}
-	store, err := board.Open(databasePath, embedder)
+	store, err := board.Open(databasePath, search)
 	if err != nil {
 		return fmt.Errorf("open board: %w", err)
 	}

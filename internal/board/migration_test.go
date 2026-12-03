@@ -64,26 +64,27 @@ func TestLegacyBackfillPreservesBoardAndIsAtomic(t *testing.T) {
 		queries: map[string][]float32{"remembered meaning": vector(1, 0, 0, 0)},
 		fail:    map[string]bool{"Other legacy": true},
 	}
-	if b, err := board.Open(path, fake); !errors.Is(err, board.ErrBackfillRequired) {
+	config := hybrid(fake)
+	if b, err := board.Open(path, config); !errors.Is(err, board.ErrBackfillRequired) {
 		if b != nil {
 			b.Close()
 		}
 		t.Fatalf("open legacy board = %v, want ErrBackfillRequired", err)
 	}
-	if err := board.Backfill(context.Background(), path, fake); !errors.Is(err, errEmbedding) {
+	if err := board.Backfill(context.Background(), path, config); !errors.Is(err, errEmbedding) {
 		t.Fatalf("failed backfill = %v, want embedding error", err)
 	}
-	if b, err := board.Open(path, fake); !errors.Is(err, board.ErrBackfillRequired) {
+	if b, err := board.Open(path, config); !errors.Is(err, board.ErrBackfillRequired) {
 		if b != nil {
 			b.Close()
 		}
 		t.Fatalf("open after failed backfill = %v, want ErrBackfillRequired", err)
 	}
 	delete(fake.fail, "Other legacy")
-	if err := board.Backfill(context.Background(), path, fake); err != nil {
+	if err := board.Backfill(context.Background(), path, config); err != nil {
 		t.Fatalf("backfill retry: %v", err)
 	}
-	if err := board.Backfill(context.Background(), path, fake); err != nil {
+	if err := board.Backfill(context.Background(), path, config); err != nil {
 		t.Fatalf("repeat backfill: %v", err)
 	}
 	b, closeBoard := openBoard(t, path, fake)
@@ -106,6 +107,48 @@ func TestLegacyBackfillPreservesBoardAndIsAtomic(t *testing.T) {
 	assertMessageIDs(t, readMessages(t, reopened, board.ReadMessagesInput{ThreadID: thread1, Limit: 3}), false, opening, reply, newID)
 }
 
+func TestVersionOneHybridIndexStillWorksWithTheBundledModel(t *testing.T) {
+	path := databasePath(t)
+	createLegacyBoard(t, path)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	packed := make([]byte, 384*4)
+	packed[2], packed[3] = 0x80, 0x3f // float32(1) in little endian
+	_, err = db.Exec(`
+CREATE TABLE board_search_meta (version INTEGER NOT NULL) STRICT;
+INSERT INTO board_search_meta VALUES (1);
+CREATE VIRTUAL TABLE board_message_fts USING fts5(message_id UNINDEXED, body);
+INSERT INTO board_message_fts(message_id, body) SELECT id, body FROM messages;
+CREATE TABLE board_message_chunks (
+  message_id TEXT NOT NULL REFERENCES messages(id),
+  chunk_index INTEGER NOT NULL,
+  chunk_text TEXT NOT NULL,
+  vector BLOB NOT NULL,
+  PRIMARY KEY (message_id, chunk_index)
+) STRICT, WITHOUT ROWID;`)
+	if err == nil {
+		_, err = db.Exec(`INSERT INTO board_message_chunks SELECT id, 0, body, ? FROM messages`, packed)
+	}
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := board.EmbeddingConfig{Embedder: &fakeEmbedder{}, Model: board.BundledModel, Dimensions: 384}
+	b, closeBoard := openConfiguredBoard(t, path, config)
+	const message = "018f1234-1234-7000-8001-000000000002"
+	requireHit(t, searchMessages(t, b, "legacybeacon", 1), message)
+	closeBoard()
+
+	if err := board.Backfill(t.Context(), path, board.EmbeddingConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = openConfiguredBoard(t, path, board.EmbeddingConfig{})
+	requireHit(t, searchMessages(t, b, "legacybeacon", 1), message)
+}
+
 func TestDatabasePathWithURICharacters(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "board ?#%.sqlite")
 	b, closeBoard := openBoard(t, path, &fakeEmbedder{})
@@ -126,7 +169,7 @@ func TestInMemoryBoard(t *testing.T) {
 
 func TestBackfillDoesNotCreateMissingBoard(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.sqlite")
-	if err := board.Backfill(context.Background(), path, &fakeEmbedder{}); err == nil {
+	if err := board.Backfill(context.Background(), path, board.EmbeddingConfig{}); err == nil {
 		t.Fatal("backfill accepted a missing database")
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
