@@ -11,14 +11,12 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"turnpost/internal/embedding"
-	"turnpost/internal/llamaclient"
 )
 
 const proxyTestText = "message visible only to the embedding service"
@@ -33,25 +31,6 @@ func serviceHandler(service *embeddingService) http.Handler {
 func localhostURL(server *httptest.Server) string {
 	port := server.Listener.Addr().(*net.TCPAddr).Port
 	return "http://" + net.JoinHostPort("localhost.", strconv.Itoa(port))
-}
-
-func modelAtEndpoint(t *testing.T, endpoint string, fromFile bool, client *http.Client) embedding.Model {
-	t.Helper()
-	var (
-		model embedding.Model
-		err   error
-	)
-	if fromFile {
-		path := filepath.Join(t.TempDir(), "endpoint")
-		mustReplaceEndpoint(t, path, endpoint+"\n")
-		model, err = llamaclient.NewFromEndpointFile(path, testAPIKey, client)
-	} else {
-		model, err = llamaclient.New(endpoint, testAPIKey, client)
-	}
-	if err != nil {
-		t.Fatalf("configure model: %v", err)
-	}
-	return model
 }
 
 func exerciseProxyTestModel(t *testing.T, model embedding.Model, service *embeddingService) {
@@ -84,7 +63,7 @@ func TestAmbientProxyIsolation(t *testing.T) {
 		for _, fromFile := range []bool{false, true} {
 			for _, tc := range clients {
 				t.Run(fmt.Sprintf("file=%t/%s", fromFile, tc.name), func(t *testing.T) {
-					model := modelAtEndpoint(t, endpoint, fromFile, tc.client)
+					model := modelAtEndpoint(t, endpoint, fromFile, testConfig(), tc.client)
 					exerciseProxyTestModel(t, model, service)
 				})
 			}
@@ -160,7 +139,7 @@ func TestExplicitProxyTransportIsPreserved(t *testing.T) {
 	client := &http.Client{Transport: transport, Timeout: 10 * time.Second}
 	for _, fromFile := range []bool{false, true} {
 		t.Run(fmt.Sprintf("file=%t", fromFile), func(t *testing.T) {
-			model := modelAtEndpoint(t, localhostURL(direct), fromFile, client)
+			model := modelAtEndpoint(t, localhostURL(direct), fromFile, testConfig(), client)
 			exerciseProxyTestModel(t, model, service)
 		})
 	}

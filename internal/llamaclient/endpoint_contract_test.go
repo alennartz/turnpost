@@ -44,7 +44,7 @@ func endpointModel(t *testing.T, path string, server *httptest.Server) embedding
 	t.Helper()
 	client := server.Client()
 	client.Transport = clientTransport{next: client.Transport}
-	model, err := llamaclient.NewFromEndpointFile(path, testAPIKey, client)
+	model, err := llamaclient.NewFromEndpointFile(path, testConfig(), client)
 	if err != nil {
 		t.Fatalf("NewFromEndpointFile: %v", err)
 	}
@@ -182,15 +182,6 @@ func TestEndpointFileKeepsAPIKeyFromRedirects(t *testing.T) {
 			}
 		default:
 			return
-		}
-	}
-}
-
-func TestEndpointFileRequiresAnAPIKey(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "endpoint")
-	for _, key := range []string{"", "  ", "key\r\ninjected-header: value"} {
-		if _, err := llamaclient.NewFromEndpointFile(path, key, nil); err == nil {
-			t.Error("NewFromEndpointFile accepted an empty or invalid API key")
 		}
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,6 +28,10 @@ const (
 	largeResponse   = 64 << 20
 )
 
+func testConfig() llamaclient.Config {
+	return llamaclient.Config{Dimensions: modelDimensions, TokenLimit: modelTokenLimit, APIKey: testAPIKey}
+}
+
 type serviceResponse struct {
 	status int
 	body   []byte
@@ -34,6 +39,8 @@ type serviceResponse struct {
 
 type embeddingService struct {
 	text             string
+	model            string
+	apiKey           string
 	tokens           int
 	promptTokens     int
 	vector           []float32
@@ -53,6 +60,7 @@ func newEmbeddingService(text string, tokens int) *embeddingService {
 	vector[0], vector[1] = 3, -4
 	return &embeddingService{
 		text:         text,
+		apiKey:       testAPIKey,
 		tokens:       tokens,
 		promptTokens: tokens,
 		vector:       vector,
@@ -110,7 +118,7 @@ func embeddingResponse(vector []float32, format string, usage any) []byte {
 }
 
 func (s *embeddingService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer "+testAPIKey ||
+	if r.Method != http.MethodPost || !hasExpectedAuthorization(r.Header, s.apiKey) ||
 		r.Header.Get("X-Test-Client") != "configured" {
 		http.Error(w, "invalid method or credentials", http.StatusUnauthorized)
 		return
@@ -143,8 +151,10 @@ func (s *embeddingService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Input          json.RawMessage `json:"input"`
 			EncodingFormat string          `json:"encoding_format"`
+			Model          json.RawMessage `json:"model"`
 		}
 		if json.Unmarshal(body, &request) != nil || !containsOnlyText(request.Input, s.text) ||
+			!matchesModel(request.Model, s.model) ||
 			(request.EncodingFormat != "" && request.EncodingFormat != "float" && request.EncodingFormat != "base64") {
 			http.Error(w, "invalid embedding request", http.StatusBadRequest)
 			return
@@ -195,6 +205,21 @@ func (s *embeddingService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(response.body)
 }
 
+func hasExpectedAuthorization(headers http.Header, apiKey string) bool {
+	if apiKey == "" {
+		return len(headers.Values("Authorization")) == 0
+	}
+	return headers.Get("Authorization") == "Bearer "+apiKey
+}
+
+func matchesModel(input json.RawMessage, want string) bool {
+	if want == "" {
+		return input == nil
+	}
+	var name string
+	return json.Unmarshal(input, &name) == nil && name == want
+}
+
 func containsOnlyText(input json.RawMessage, want string) bool {
 	var text *string
 	if json.Unmarshal(input, &text) == nil {
@@ -240,23 +265,44 @@ func (t clientTransport) RoundTrip(request *http.Request) (*http.Response, error
 	return t.next.RoundTrip(request)
 }
 
-func newTestModel(t *testing.T, service *embeddingService) (embedding.Model, *httptest.Server) {
+func newTestServer(t *testing.T, service *embeddingService) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(service)
 	t.Cleanup(server.Close)
 	client := server.Client()
 	client.Transport = clientTransport{next: client.Transport}
-	model, err := llamaclient.New(server.URL, testAPIKey, client)
-	if err != nil {
-		t.Fatalf("New: %v", err)
+	return server
+}
+
+func newTestModel(t *testing.T, service *embeddingService) (embedding.Model, *httptest.Server) {
+	t.Helper()
+	server := newTestServer(t, service)
+	return modelAtEndpoint(t, server.URL, false, testConfig(), server.Client()), server
+}
+
+func modelAtEndpoint(t *testing.T, endpoint string, fromFile bool, config llamaclient.Config, client *http.Client) embedding.Model {
+	t.Helper()
+	var (
+		model embedding.Model
+		err   error
+	)
+	if fromFile {
+		path := filepath.Join(t.TempDir(), "endpoint")
+		mustReplaceEndpoint(t, path, endpoint+"\n")
+		model, err = llamaclient.NewFromEndpointFile(path, config, client)
+	} else {
+		model, err = llamaclient.New(endpoint, config, client)
 	}
-	return model, server
+	if err != nil {
+		t.Fatalf("configure model: %v", err)
+	}
+	return model
 }
 
 func assertNormalizedVector(t *testing.T, got, source []float32) {
 	t.Helper()
-	if len(got) != modelDimensions {
-		t.Fatalf("embedding has %d dimensions; want %d", len(got), modelDimensions)
+	if len(got) != len(source) {
+		t.Fatalf("embedding has %d dimensions; want %d", len(got), len(source))
 	}
 	var sourceSquared, gotSquared float64
 	for _, value := range source {
@@ -276,6 +322,51 @@ func assertNormalizedVector(t *testing.T, got, source []float32) {
 	}
 	if math.Abs(gotSquared-1) > 1e-5 {
 		t.Fatalf("embedding squared norm = %g; want 1", gotSquared)
+	}
+}
+
+func TestCustomModelWithoutAuthentication(t *testing.T) {
+	const text = "a message"
+	config := llamaclient.Config{Model: "custom-embed", Dimensions: 3, TokenLimit: 7}
+	tests := []struct {
+		name    string
+		tokens  int
+		vector  []float32
+		wantErr bool
+	}{
+		{name: "at configured limit", tokens: 7, vector: []float32{3, 0, -4}},
+		{name: "over configured limit", tokens: 8, vector: []float32{3, 0, -4}, wantErr: true},
+		{name: "unexpected dimensions", tokens: 7, vector: []float32{3, -4}, wantErr: true},
+	}
+	for _, fromFile := range []bool{false, true} {
+		for _, tt := range tests {
+			t.Run(fmt.Sprintf("file=%t/%s", fromFile, tt.name), func(t *testing.T) {
+				service := newEmbeddingService(text, tt.tokens)
+				service.model = "custom-embed"
+				service.apiKey = ""
+				service.vector = tt.vector
+				server := newTestServer(t, service)
+				model := modelAtEndpoint(t, server.URL, fromFile, config, server.Client())
+				if got := model.TokenLimit(); got != config.TokenLimit {
+					t.Fatalf("TokenLimit = %d; want %d", got, config.TokenLimit)
+				}
+				ctx := context.Background()
+				if count, err := model.CountTokens(ctx, text); err != nil || count != tt.tokens {
+					t.Fatalf("CountTokens = %d, %v; want %d", count, err, tt.tokens)
+				}
+				vector, err := model.Embed(ctx, text)
+				if tt.wantErr {
+					if err == nil {
+						t.Fatal("Embed accepted an invalid input or vector")
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("Embed: %v", err)
+				}
+				assertNormalizedVector(t, vector, tt.vector)
+			})
+		}
 	}
 }
 
@@ -514,15 +605,28 @@ func TestServiceFailuresReachCaller(t *testing.T) {
 	}
 }
 
-func TestNewRequiresAUsableAPIKey(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
-	for _, key := range []string{"", "  ", "key\r\ninjected-header: value"} {
-		if _, err := llamaclient.New(server.URL, key, server.Client()); err == nil {
-			t.Errorf("New accepted an empty or invalid API key")
-		}
+func TestConstructorsRejectInvalidConfig(t *testing.T) {
+	tests := []struct {
+		name   string
+		config llamaclient.Config
+	}{
+		{name: "zero dimensions", config: llamaclient.Config{Dimensions: 0, TokenLimit: 7}},
+		{name: "negative dimensions", config: llamaclient.Config{Dimensions: -1, TokenLimit: 7}},
+		{name: "zero token limit", config: llamaclient.Config{Dimensions: 3, TokenLimit: 0}},
+		{name: "negative token limit", config: llamaclient.Config{Dimensions: 3, TokenLimit: -1}},
+		{name: "space in API key", config: llamaclient.Config{Dimensions: 3, TokenLimit: 7, APIKey: " "}},
+		{name: "newline in API key", config: llamaclient.Config{Dimensions: 3, TokenLimit: 7, APIKey: "key\r\ninjected-header: value"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := llamaclient.New("http://localhost:8080", tt.config, nil); err == nil {
+				t.Error("New accepted invalid configuration")
+			}
+			path := filepath.Join(t.TempDir(), "endpoint")
+			if _, err := llamaclient.NewFromEndpointFile(path, tt.config, nil); err == nil {
+				t.Error("NewFromEndpointFile accepted invalid configuration")
+			}
+		})
 	}
 }
 
@@ -537,7 +641,7 @@ func TestRedirectDoesNotDiscloseTheAPIKey(t *testing.T) {
 		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
 	}))
 	defer source.Close()
-	model, err := llamaclient.New(source.URL, testAPIKey, source.Client())
+	model, err := llamaclient.New(source.URL, testConfig(), source.Client())
 	if err != nil {
 		t.Fatal(err)
 	}

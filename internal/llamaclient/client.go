@@ -20,11 +20,19 @@ import (
 )
 
 const (
-	tokenLimit           = 8192
-	dimensions           = 384
 	maxResponseBytes     = 16 << 20
 	maxEndpointFileBytes = 4096
 )
+
+// Config describes the embedding model and its credentials.
+// Dimensions and TokenLimit must be positive. An empty Model uses the server
+// default. An empty APIKey omits the Authorization header.
+type Config struct {
+	Model      string
+	Dimensions int
+	TokenLimit int
+	APIKey     string
+}
 
 type serviceEndpoint struct {
 	tokenURL     string
@@ -33,18 +41,18 @@ type serviceEndpoint struct {
 
 type model struct {
 	client       *http.Client
-	apiKey       string
+	config       Config
 	endpoint     serviceEndpoint
 	endpointFile string
 }
 
-// New configures the client for an API-key-protected llama.cpp server.
-func New(baseURL, apiKey string, client *http.Client) (embedding.Model, error) {
+// New configures the client for a llama.cpp server.
+func New(baseURL string, config Config, client *http.Client) (embedding.Model, error) {
 	endpoint, err := parseEndpoint(baseURL)
 	if err != nil {
 		return nil, err
 	}
-	m, err := newModel(apiKey, client)
+	m, err := newModel(config, client)
 	if err != nil {
 		return nil, err
 	}
@@ -54,11 +62,11 @@ func New(baseURL, apiKey string, client *http.Client) (embedding.Model, error) {
 
 // NewFromEndpointFile reads the service URL from path for each operation.
 // The file need not exist when NewFromEndpointFile is called.
-func NewFromEndpointFile(path, apiKey string, client *http.Client) (embedding.Model, error) {
+func NewFromEndpointFile(path string, config Config, client *http.Client) (embedding.Model, error) {
 	if path == "" {
 		return nil, errors.New("embedding service endpoint file path is empty")
 	}
-	m, err := newModel(apiKey, client)
+	m, err := newModel(config, client)
 	if err != nil {
 		return nil, err
 	}
@@ -66,8 +74,14 @@ func NewFromEndpointFile(path, apiKey string, client *http.Client) (embedding.Mo
 	return m, nil
 }
 
-func newModel(apiKey string, client *http.Client) (*model, error) {
-	if !validAPIKey(apiKey) {
+func newModel(config Config, client *http.Client) (*model, error) {
+	if config.Dimensions <= 0 {
+		return nil, errors.New("embedding dimensions must be positive")
+	}
+	if config.TokenLimit <= 0 {
+		return nil, errors.New("embedding token limit must be positive")
+	}
+	if config.APIKey != "" && !validAPIKey(config.APIKey) {
 		return nil, errors.New("invalid embedding service API key")
 	}
 	useDefaultTransport := client == nil
@@ -92,7 +106,7 @@ func newModel(apiKey string, client *http.Client) (*model, error) {
 	safeClient.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	return &model{client: &safeClient, apiKey: apiKey}, nil
+	return &model{client: &safeClient, config: config}, nil
 }
 
 func parseEndpoint(baseURL string) (serviceEndpoint, error) {
@@ -162,7 +176,7 @@ func validAPIKey(key string) bool {
 	return true
 }
 
-func (m *model) TokenLimit() int { return tokenLimit }
+func (m *model) TokenLimit() int { return m.config.TokenLimit }
 
 type tokenID int32
 
@@ -233,13 +247,14 @@ func (m *model) Embed(ctx context.Context, text string) ([]float32, error) {
 	if err != nil {
 		return nil, err
 	}
-	if count > tokenLimit {
-		return nil, fmt.Errorf("embedding input has %d tokens, exceeding the limit of %d", count, tokenLimit)
+	if limit := m.TokenLimit(); count > limit {
+		return nil, fmt.Errorf("embedding input has %d tokens, exceeding the limit of %d", count, limit)
 	}
 	request := struct {
 		Input          string `json:"input"`
 		EncodingFormat string `json:"encoding_format"`
-	}{Input: text, EncodingFormat: "float"}
+		Model          string `json:"model,omitempty"`
+	}{Input: text, EncodingFormat: "float", Model: m.config.Model}
 	data, err := m.post(ctx, endpoint.embeddingURL, request)
 	if err != nil {
 		return nil, err
@@ -261,7 +276,7 @@ func (m *model) Embed(ctx context.Context, text string) ([]float32, error) {
 	if *response.Usage.PromptTokens != count {
 		return nil, errors.New("embedding prompt token count does not match tokenization")
 	}
-	vector, err := normalize(response.Data[0].Embedding)
+	vector, err := normalize(response.Data[0].Embedding, m.config.Dimensions)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +286,7 @@ func (m *model) Embed(ctx context.Context, text string) ([]float32, error) {
 	return vector, nil
 }
 
-func normalize(values []*float64) ([]float32, error) {
+func normalize(values []*float64, dimensions int) ([]float32, error) {
 	if len(values) != dimensions {
 		return nil, errors.New("invalid embedding dimensions")
 	}
@@ -314,7 +329,9 @@ func (m *model) post(ctx context.Context, endpoint string, body any) ([]byte, er
 		return nil, errors.New("cannot create embedding service request")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+m.apiKey)
+	if m.config.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+m.config.APIKey)
+	}
 	response, err := m.client.Do(req)
 	if err != nil {
 		return nil, requestError(ctx, err)
